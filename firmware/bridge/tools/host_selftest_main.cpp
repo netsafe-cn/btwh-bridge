@@ -65,7 +65,8 @@ int main() {
   report("wifistat", f.total, f.failed, &bad);
   report("guard", b.total, b.failed, &bad);
 
-  const int total = p.total + n.total + w.total + r.total + v.total + d.total + c.total + f.total;
+  const int total = p.total + n.total + w.total + r.total + v.total + d.total + c.total + f.total
+                  + b.total;
   if (bad) {
     printf("host selftest FAILED: %d check(s)\n", bad);
     return 1;

@@ -17,7 +17,7 @@ _Nothing yet._
   that runs in CI and on the board. It was the only branch in the firmware whose wrong answer has
   consequences - "count this attempt" versus "swap the boot partition back" - and it was the only
   branch with no test, because `boot_guard.cpp` needs otadata, partition tables and
-  `esp_restart()` to run at all. Eleven checks now pin the thresholds: the counter climbs to three
+  `esp_restart()` to run at all. Thirteen checks now pin the thresholds: the counter climbs to three
   and gives up on the fourth boot, a fallback slot without an image means staying put rather than
   pointing the bootloader at an empty partition, and a counter at 255 saturates instead of
   wrapping to zero.
