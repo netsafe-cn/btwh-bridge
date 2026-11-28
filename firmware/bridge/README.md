@@ -224,7 +224,7 @@ Code expired or rejected? **Read a new one and type it again** — no build invo
 |---|---|
 | Board | Waveshare ESP32-S3-DEV-KIT-N8R8; **esptool reports 16 MB flash** (manufacturer 0x46 / device 0x4018), which contradicts the "N8" in the part number — trust the measurement |
 | PSRAM | 8 MB **Octal**, and now **measured**: with `PSRAM=opi` the banner reads `PSRAM=8386279 bytes`. With the option left at its default the same banner reads `0`, which looks like missing hardware but is only a missing build flag |
-| FQBN, on the board | `esp32:esp32:esp32s3:FlashSize=16M,PartitionScheme=default_8MB,PSRAM=opi` — built, flashed and boot-verified 2026-11-12: 16 MB flash, 8 MB PSRAM, app slot 3.19 MB at 34 % |
+| FQBN, on the board | `esp32:esp32:esp32s3:FlashSize=16M,PartitionScheme=default_8MB,PSRAM=opi` — built, flashed and boot-verified 2026-11-12: 16 MB flash, 8 MB PSRAM, app slot 3.19 MB, image 1.41 MB at 42 % |
 | FQBN, do **not** use | `esp32:esp32:esp32s3:FlashSize=8M` on its own. It selects the 4 MB `default` scheme: a 1.31 MB app slot (which is where the old "88 % full" came from) and an upload that lands in app0 while `otadata` still boots app1 — a flash that succeeds and changes nothing |
 | Partitions | `FlashSize=8M` does **not** imply `default_8MB`; it falls back to `default`. The scheme must always be named explicitly. `default_8MB` = 3 MB app × OTA + 1.5 MB SPIFFS, which is what the board actually runs |
 | BLE stack | **NimBLE-Arduino 2.5.2** (the 2.x API is what the code is written against now) |
