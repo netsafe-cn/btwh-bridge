@@ -20,8 +20,9 @@ python firmware/bridge/tools/gateway_cli.py --flash    # compile, flash COM3, op
 python firmware/bridge/tools/gateway_cli.py            # console only, no rebuild
 ```
 
-- Toolchain: arduino-cli + arduino-esp32 **2.0.17** + NimBLE-Arduino **1.4.3**. Both pinned;
-  NimBLE 2.x changes the security callbacks and will not compile.
+- Toolchain: arduino-cli + arduino-esp32 **3.3.12** + NimBLE-Arduino **2.5.2**. Both pinned.
+  The 2.x API changed the security callbacks, the notify shape and both timeout units, so code
+  written against 1.4.3 does not compile here and code written here does not compile there.
 - Build workspace: `~/esp` (override with `BTWH_WORK`). **Never inside the repository** — Windows
   CreateProcess has a path limit and the toolchain contains very long header names.
 - `firmware/bridge/src/` is the only copy of the firmware sources. `gateway_cli.py` materialises

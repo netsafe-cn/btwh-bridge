@@ -227,10 +227,10 @@ Code expired or rejected? **Read a new one and type it again** — no build invo
 | FQBN, on the board | `esp32:esp32:esp32s3:FlashSize=16M,PartitionScheme=default_8MB,PSRAM=opi` — built, flashed and boot-verified 2026-11-12: 16 MB flash, 8 MB PSRAM, app slot 3.19 MB at 34 % |
 | FQBN, do **not** use | `esp32:esp32:esp32s3:FlashSize=8M` on its own. It selects the 4 MB `default` scheme: a 1.31 MB app slot (which is where the old "88 % full" came from) and an upload that lands in app0 while `otadata` still boots app1 — a flash that succeeds and changes nothing |
 | Partitions | `FlashSize=8M` does **not** imply `default_8MB`; it falls back to `default`. The scheme must always be named explicitly. `default_8MB` = 3 MB app × OTA + 1.5 MB SPIFFS, which is what the board actually runs |
-| BLE stack | **NimBLE-Arduino 1.4.3** (2.x changed the callback signatures — pinned) |
+| BLE stack | **NimBLE-Arduino 2.5.2** (the 2.x API is what the code is written against now) |
 | Log / flash port | **COM8** today (CH343 → UART0), 115200; upload at 460800. The number is not stable across machines or replugs — `gateway_cli.py` finds the port by VID/PID (`1A86:55D3`), so trust that over this line |
 | Heater address | Found with `scan`, then persisted with `addr <MAC>` (placeholder `AA:BB:CC:DD:EE:FF`) |
-| Login MAC | This host's Bluetooth address, set with `mac <MAC>` (placeholder `11:22:33:44:55:66`) |
+| Login MAC | An identifier the heater records, not a credential. Derived at first boot from this board's station MAC, which is also what the router's lease table shows; `mac <MAC>` overrides it. Changing it after the heater has registered one needs a fresh pairing |
 
 Protocol references: `docs/BLE_PROTOCOL.md` in the repository root (field calibration in §6, B0/D7 in
 §16), `docs/API.md`, and `python/bosch_api.py` (237 tests). The SMP pin behaviour is corroborated by captures
@@ -244,15 +244,15 @@ build + flash + log.
 | Component | Version / requirement |
 |---|---|
 | arduino-cli | ≥ 1.0, on `PATH` or at `firmware/bridge/toolchain/arduino-cli.exe` (the local toolchain is not committed) |
-| arduino-esp32 core | **2.0.17** (3.x ships no bundled NimBLE and changed the callbacks) |
-| NimBLE-Arduino | **1.4.3** (2.x is incompatible — pinned) |
+| arduino-esp32 core | **3.3.12** (the migration is done; 2.x code does not compile against it) |
+| NimBLE-Arduino | **2.5.2** (pinned; see `docs/MIGRATION_CORE3.md` for what changed) |
 | Board FQBN | `esp32:esp32:esp32s3:FlashSize=16M,PartitionScheme=default_8MB,PSRAM=opi` |
 
 Standard installation, given a working network:
 
 ```bash
-arduino-cli core install esp32:esp32@2.0.17
-arduino-cli lib install NimBLE-Arduino@1.4.3
+arduino-cli core install esp32:esp32@3.3.12
+arduino-cli lib install NimBLE-Arduino@2.5.2
 ```
 
 The build workspace defaults to `~/esp` (on Windows `C:\Users\<you>\esp`) and can be overridden
@@ -290,7 +290,7 @@ finished when it is not.
 | MQTT + Home Assistant discovery (22 entities) | ✅ bench-verified against a production HAOS Mosquitto |
 | OTA + HA update entity | ✅ end to end: MQTT URL flash, manifest, Install button, 4.5 s reflash, entity settles off |
 | Host-side C++ selftest (`host_selftest.py`, 453 checks) | ✅ in CI |
-| Firmware compiles (`arduino-cli`, esp32 2.0.17 + NimBLE 1.4.3) | ✅ in CI, every push |
+| Firmware compiles (`arduino-cli`, esp32 3.3.12 + NimBLE 2.5.2) | ✅ in CI, every push |
 | Image fits its OTA slot / banner matches the tag | ✅ in CI (`tools/check_image.py`) |
 | Stability soak | ✅ 25 min: zero heartbeat drift, forced AP outage recovered in 6 s; one-week live soak pending |
 | Hardware facts (16 MB flash, 8 MB Octal PSRAM idle) | ✅ identified; the configuration upgrade is the next step |

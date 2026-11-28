@@ -137,7 +137,7 @@ board; enforce strictness where releases are made.
 
 The one thing to verify before MINOR reaches 10: Home Assistant decides "update available" by
 comparing `installed_version` and `latest_version`. `spec/mqtt.json` claims HA compares them as
-**strings**, which would make `2.10.0` look older than `2.9.0`. HA's MQTT update entity
+**strings**, which would make `1.10.0` look older than `1.9.0`. HA's MQTT update entity
 actually parses versions with its own version type, so the claim is probably stale — but it is
 unverified here, and a stale sentence in a contract file is worse than no sentence. Do one
 bench test with `installed=1.9.0, latest=1.10.0` before that release, then correct the note.
@@ -173,7 +173,7 @@ The last hop stays manual on purpose. CI holds no credential for the household b
 the broker is not reachable from a public runner. One line does it:
 
 ```bash
-python python/tools/mqtt_watch.py --manifest 2.9.0,<url>,<sha256> --device <id>
+python python/tools/mqtt_watch.py --manifest 1.0.2,<url>,<sha256> --device <id>
 ```
 
 This extends `--manifest` from `version,url` to `version,url[,sha256]`; the two-argument form
@@ -240,6 +240,9 @@ boots app1, so the flash succeeds and the running firmware never changes. Always
 
 ## 8. What phase 2 changes in the flasher
 
+What the flasher already enforces today - allowlist, `otahost`, and the application-level
+rollback - is in §11.
+
 Design only; no code was written.
 
 | File | Change | Risk |
@@ -262,10 +265,10 @@ Phase 1 is done when all of these hold:
 
 1. `pio run -t size` reports the app slot as 4 MB and usage under 50 %.
 2. `esptool.py read_flash 0x8000 0x1000 part.bin` shows two 4 MB app slots.
-3. A build from tag `v2.9.0` carries `kFirmwareVersion == "2.9.0"`; CI fails if it does not.
+3. A build from tag `v1.0.2` carries `kFirmwareVersion == "1.0.2"`; CI fails if it does not.
 4. The release publishes `firmware.bin` + `manifest.json`, and the recorded `sha256` matches
    the uploaded asset.
-5. `mqtt_watch.py --manifest 2.9.0,<url>` still works (two-argument form), and the HA update
+5. `mqtt_watch.py --manifest 1.0.2,<url>` still works (two-argument form), and the HA update
    entity turns **on**.
 6. Install from the HA entity flashes the release image and the banner reports `2.9.0`.
 
@@ -286,3 +289,66 @@ Phase 2 adds:
 | ~~Does this module really carry PSRAM?~~ **Answered 2026-11-12: yes, 8 MB Octal.** | — | closed: `PSRAM=opi` → banner `8386279 bytes` |
 | Does HA compare versions as strings (the spec's claim) or parse them? | the 2.10.0 release | one bench test; then fix the note either way |
 | Is a public image host needed at all, or is a LAN mirror enough? | phase 2 go/no-go | answer depends on whether releases are shared with anyone outside the household |
+
+---
+
+## 11. What the flasher enforces today (measured 2026-11-28)
+
+This is the shipped behaviour, not a design. Everything below came out of an end-to-end rehearsal:
+1.41 MB served over the LAN, fetched, written, validated, and the board switched slots twice in
+one evening.
+
+### Where it will download from
+
+Four release hosts are compiled in. Anything else is refused **before a socket is opened**:
+
+```
+[OTA] x refused host '192.0.2.10': not a release host
+```
+
+`otahost <host>` adds one extra entry and `otahost off` clears it, persisted in NVS. It exists
+because a URL arriving over an anonymous broker must not be able to point the flasher anywhere -
+and because the machine rehearsing the update is not on GitHub. It is set from the serial console,
+which already means physical access, so the trust argument for the allowlist is unchanged.
+
+### What happens if the image is bad
+
+The bootloader does **not** implement rollback here. Measured by reading `otadata` straight after
+a swap:
+
+```
+sector 1: ota_seq=2  state=VALID      <- no PENDING_VERIFY phase at all
+```
+
+`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y` in `esp32s3-libs/3.3.12/sdkconfig` configures the
+prebuilt *libraries*, not the bootloader that is flashed. So `esp_ota_mark_app_valid_cancel_rollback()`
+is decorative on this core, and an image that writes cleanly, boots, and then never reaches the
+broker would have stayed on the device until somebody found a USB cable.
+
+`net/boot_guard.cpp` supplies that missing net in the application:
+
+| Step | What happens |
+|---|---|
+| `install()` succeeds | guard armed, naming the slot it wrote |
+| each boot of that slot | attempt counter incremented |
+| no MQTT CONNACK within 120 s | the board restarts, which counts the next attempt |
+| fourth boot (`attempts > 3`) | `esp_ota_set_boot_partition(<other slot>)` and restart |
+| CONNACK arrives | disarmed; the image is declared good |
+
+Two deliberate choices:
+
+- **Health is a CONNACK**, which cannot tell "this image is broken" from "the broker is down".
+  Bounded instead of clever: three attempts, about six minutes, on a device that is idle anyway.
+- **The switch-back checks for the image magic byte first.** A board whose second slot was never
+  written would otherwise have the bootloader pointed at an empty partition - trading a booting
+  device for a silent one.
+
+Verified the hard way: armed, then the broker was pointed at a blackhole address so health could never
+arrive. Three timeouts, then `switching back to app0`, and the board ran the other slot.
+
+### What this does not cover
+
+- Two slots holding the same broken build (two OTA pushes in a row) - the second switch is a
+  no-op. Nothing to fall back to.
+- A power cut inside the 120 s window counts as a failed attempt. Three of those and a good image
+  rolls back; the counter is deliberately simple rather than trying to classify reset reasons.
