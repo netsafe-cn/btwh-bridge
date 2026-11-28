@@ -9,6 +9,26 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 _Nothing yet._
 
+## [1.0.3] - 2026-11-29
+
+### Changed
+
+- **The boot guard's decisions are a pure function now** (`net/guard_policy.h`), with a self-test
+  that runs in CI and on the board. It was the only branch in the firmware whose wrong answer has
+  consequences - "count this attempt" versus "swap the boot partition back" - and it was the only
+  branch with no test, because `boot_guard.cpp` needs otadata, partition tables and
+  `esp_restart()` to run at all. Eleven checks now pin the thresholds: the counter climbs to three
+  and gives up on the fourth boot, a fallback slot without an image means staying put rather than
+  pointing the bootloader at an empty partition, and a counter at 255 saturates instead of
+  wrapping to zero.
+
+### Fixed
+
+- **The panel code is masked in the one log line that still printed it.** A six-digit code is both
+  the BLE PIN and the app password, and serial logs get pasted into bug reports. The masking pass
+  earlier covered four places; `app/session.cpp` was the fifth and kept printing the whole code on
+  every session start. The helper is now shared (`app::maskedCode`) instead of copied.
+
 ## [1.0.2] - 2026-11-28
 
 ### Fixed

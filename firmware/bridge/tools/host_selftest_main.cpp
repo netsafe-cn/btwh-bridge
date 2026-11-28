@@ -10,6 +10,7 @@
 #include <stdio.h>
 
 #include "net/discovery.h"
+#include "net/guard_policy.h"
 #include "net/mqtt_rules.h"
 #include "net/mqtt_wire.h"
 #include "net/provision.h"
@@ -60,7 +61,9 @@ int main() {
   report("recover", c.total, c.failed, &bad);
 
   const net::SelfTestResult f = net::wifistat::runSelfTest(print, nullptr);
+  const net::SelfTestResult b = net::guard::runSelfTest(print, nullptr);
   report("wifistat", f.total, f.failed, &bad);
+  report("guard", b.total, b.failed, &bad);
 
   const int total = p.total + n.total + w.total + r.total + v.total + d.total + c.total + f.total;
   if (bad) {

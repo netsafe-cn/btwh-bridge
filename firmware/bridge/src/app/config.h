@@ -61,6 +61,19 @@ struct Config {
   uint32_t pinValue() const;
 };
 
+// A six-digit panel code is both the BLE PIN and the app password. Log lines end up pasted into
+// bug reports, so only the tail is ever printed - enough to tell one code from another during a
+// bench session, useless to anyone reading a screenshot. Shared rather than duplicated: the copy
+// in main.cpp had already been added in four places and this file was the fifth, still printing
+// the whole code.
+inline const char* maskedCode(const char* code) {
+  static char buf[10];
+  const size_t n = code ? strlen(code) : 0;
+  if (n == 0) return "(none)";
+  snprintf(buf, sizeof(buf), "****%s", n >= 2 ? code + n - 2 : code);
+  return buf;
+}
+
 }  // namespace app
 
 #endif  // BTWH_APP_CONFIG_H

@@ -38,6 +38,7 @@ SOURCES = [
     SRC / "net" / "discovery.cpp",
     SRC / "net" / "recover.cpp",
     SRC / "net" / "wifistat.cpp",
+    SRC / "net" / "guard_policy.cpp",
 ]
 
 # Headers the sources include. A generated header changed by gen_*.py must trigger a rebuild
@@ -57,6 +58,7 @@ HEADERS = [
     SRC / "net" / "discovery.h",
     SRC / "net" / "recover.h",
     SRC / "net" / "wifistat.h",
+    SRC / "net" / "guard_policy.h",
     SRC / "net" / "selftest.h",
 ]
 

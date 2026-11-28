@@ -1,5 +1,7 @@
 #include "app/session.h"
 
+#include "app/config.h"
+
 #include <Arduino.h>
 #include <stdio.h>
 #include <string.h>
@@ -224,7 +226,7 @@ bool start(bool forceRebond) {
 
   banner("starting session");
   Serial.printf("[CFG ] heater=%s  loginMAC=%s  code=%s\n",
-                gCfg->heater, gCfg->login, gCfg->pin);
+                gCfg->heater, gCfg->login, maskedCode(gCfg->pin));
 
   bool ok = ble::connect(gCfg->heater, 15);
   if (ok) {

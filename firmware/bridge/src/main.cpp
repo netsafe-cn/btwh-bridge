@@ -49,6 +49,7 @@
 #include "auth/login.h"
 #include "ble/link.h"
 #include "net/boot_guard.h"
+#include "net/guard_policy.h"
 #include "net/discover.h"
 #include "net/portal.h"
 #include "net/discovery.h"
@@ -74,13 +75,7 @@ static app::Config gCfg;
 // The panel code is both the BLE PIN and the application password, so every print goes through
 // this. The last two digits are enough to tell one code from another and useless to a reader;
 // the full value used to appear in four places, all of which end up pasted into bug reports.
-static const char* maskedPin() {
-  static char s[10];
-  const size_t n = strlen(gCfg.pin);
-  if (n == 0) return "(none)";
-  snprintf(s, sizeof(s), "****%s", n >= 2 ? gCfg.pin + n - 2 : gCfg.pin);
-  return s;
-}
+static const char* maskedPin() { return app::maskedCode(gCfg.pin); }
 static String      gSerialLine;
 
 // Last snapshot rendered for MQTT, kept so a heartbeat can be published between A0 frames
@@ -242,6 +237,7 @@ static void doSelfTest() {
   net::SelfTestResult       v = net::prov::runSelfTest(serialLine, nullptr);
   net::SelfTestResult       d = net::discovery::runSelfTest(serialLine, nullptr);
   net::SelfTestResult       c = net::recover::runSelfTest(serialLine, nullptr);
+  net::SelfTestResult       b = net::guard::runSelfTest(serialLine, nullptr);
   net::SelfTestResult       f = net::wifistat::runSelfTest(serialLine, nullptr);
   reportTest("proto", p.total, p.failed);
   reportTest("net", n.total, n.failed);
@@ -251,6 +247,7 @@ static void doSelfTest() {
   reportTest("discovery", d.total, d.failed);
   reportTest("recover", c.total, c.failed);
   reportTest("wifistat", f.total, f.failed);
+  reportTest("guard", b.total, b.failed);
 }
 
 // Copies the last parsed broadcast into the shape net/ publishes. The only mapping between the

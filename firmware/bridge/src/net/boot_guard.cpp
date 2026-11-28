@@ -1,5 +1,7 @@
 #include "net/boot_guard.h"
 
+#include "net/guard_policy.h"
+
 #include <Arduino.h>
 #include <Preferences.h>
 #include <esp_ota_ops.h>
@@ -12,8 +14,8 @@ namespace {
 
 // Three attempts at two minutes each: enough for a slow DHCP lease or a broker restart, short
 // enough that a genuinely broken image is off the device in about six minutes.
-constexpr uint8_t  kMaxAttempts      = 3;
-constexpr uint32_t kHealthDeadlineMs = 120000;
+constexpr uint8_t  kMaxAttempts     = guard::kMaxAttempts;
+constexpr uint32_t kHealthDeadlineMs = guard::kHealthDeadlineMs;
 constexpr uint8_t  kImageMagic       = 0xE9;   // every ESP32 app image starts with this byte
 
 Preferences gPrefs;
@@ -68,55 +70,75 @@ void checkAtBoot() {
   gBootMs = millis();
   if (!gArmed) return;
 
+  // The decision itself lives in guard_policy.h, where the host runner can test it: everything
+  // below this point is bookkeeping, and the branch that matters ("give up and go back") must not
+  // be reachable only on hardware.
   const esp_partition_t* running = esp_ota_get_running_partition();
-  if (!running) { gArmed = false; store(); return; }
+  const esp_partition_t* other   = esp_ota_get_next_update_partition(nullptr);
 
-  if (running->address != gTargetAddr) {
-    // Reachable when something other than this firmware moved the boot partition while the guard
-    // was armed - a USB flash of the other slot is the everyday case. Whatever runs now is not
-    // the image under test, so there is nothing to judge and the guard stands down.
-    Serial.printf("[BOOT] ota guard: running %s, not the slot under test - disarming\n",
-                  running->label);
-    gArmed    = false;
-    gAttempts = 0;
-    store();
-    return;
-  }
+  guard::BootInput in;
+  in.armed           = gArmed;
+  in.runningKnown    = running != nullptr;
+  in.runningIsTarget = running != nullptr && running->address == gTargetAddr;
+  in.attempts        = gAttempts;
+  in.otherHoldsImage = holdsImage(other);
+  const guard::BootOutcome out = guard::decideAtBoot(in);
 
-  if (gAttempts < 255) gAttempts++;
+  switch (out.action) {
+    case guard::Action::kIdle:
+      return;
 
-  if (gAttempts > kMaxAttempts) {
-    const esp_partition_t* other = esp_ota_get_next_update_partition(nullptr);
-    if (holdsImage(other) && esp_ota_set_boot_partition(other) == ESP_OK) {
-      Serial.printf("[BOOT] x ota guard: %u attempts without a broker connection, "
-                    "switching back to %s\n", (unsigned)gAttempts, other->label);
+    case guard::Action::kDisarm:
+      if (!in.runningKnown) {
+        Serial.println("[BOOT] ota guard: no running partition - disarming");
+      } else if (!in.runningIsTarget) {
+        // Reachable when something other than this firmware moved the boot partition while the
+        // guard was armed - a USB flash of the other slot is the everyday case. Whatever runs now
+        // is not the image under test, so there is nothing to judge and the guard stands down.
+        Serial.printf("[BOOT] ota guard: running %s, not the slot under test - disarming\n",
+                      running->label);
+      } else {
+        // Nothing usable to go back to: staying on an image that at least boots beats pointing
+        // the bootloader at an empty partition and having no console at all.
+        Serial.printf("[BOOT] x ota guard: %u attempts, but %s holds no image - staying here\n",
+                      (unsigned)out.attempts, other ? other->label : "(no other slot)");
+      }
       gArmed    = false;
-      gAttempts = 0;
+      gAttempts = out.attempts;
       store();
-      Serial.flush();
-      delay(80);
-      esp_restart();
-    }
-    // Nothing usable to go back to: staying on an image that at least boots beats pointing the
-    // bootloader at an empty partition and having no console at all.
-    Serial.printf("[BOOT] x ota guard: %u attempts, but %s holds no image - staying here\n",
-                  (unsigned)gAttempts, other ? other->label : "(no other slot)");
-    gArmed = false;
-    store();
-    return;
-  }
+      return;
 
-  store();
-  Serial.printf("[BOOT] ota guard: attempt %u/%u on %s, health due in %lu s\n",
-                (unsigned)gAttempts, (unsigned)kMaxAttempts, running->label,
-                (unsigned long)(kHealthDeadlineMs / 1000));
+    case guard::Action::kSwitchBack:
+      if (esp_ota_set_boot_partition(other) == ESP_OK) {
+        Serial.printf("[BOOT] x ota guard: %u attempts without a broker connection, "
+                      "switching back to %s\n", (unsigned)gAttempts, other->label);
+        gArmed    = false;
+        gAttempts = 0;
+        store();
+        Serial.flush();
+        delay(80);
+        esp_restart();
+      }
+      Serial.printf("[BOOT] x ota guard: could not point the bootloader at %s - staying here\n",
+                    other ? other->label : "(no other slot)");
+      gArmed = false;
+      store();
+      return;
+
+    case guard::Action::kCount:
+      gAttempts = out.attempts;
+      store();
+      Serial.printf("[BOOT] ota guard: attempt %u/%u on %s, health due in %lu s\n",
+                    (unsigned)gAttempts, (unsigned)guard::kMaxAttempts, running->label,
+                    (unsigned long)(guard::kHealthDeadlineMs / 1000));
+      return;
+  }
 }
 
 void poll(uint32_t nowMs) {
-  if (!gArmed || gHealthy) return;
-  if (nowMs - gBootMs < kHealthDeadlineMs) return;
+  if (!guard::shouldRestartOnTimeout(gArmed, gHealthy, nowMs - gBootMs)) return;
   Serial.printf("[BOOT] x ota guard: attempt %u/%u never reached the broker, restarting\n",
-                (unsigned)gAttempts, (unsigned)kMaxAttempts);
+                (unsigned)gAttempts, (unsigned)guard::kMaxAttempts);
   Serial.flush();
   delay(80);
   esp_restart();
