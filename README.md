@@ -25,6 +25,9 @@
 *Solid arrows are the live path. Dashed arrows are the bench and update paths: a laptop can talk
 to the heater directly, and the bridge can reflash itself without a USB cable.*
 
+**Documentation map:** [`docs/README.md`](docs/README.md) says which document is authoritative for
+what - protocol, contract, architecture, updates, development - and which are dated records.
+
 ## Why this exists
 
 The official **Bosch Water** app talks to one phone at a time over Bluetooth, and

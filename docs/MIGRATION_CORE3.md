@@ -1,5 +1,10 @@
 # 迁移到 Arduino-ESP32 3.3.x / NimBLE 2.x
 
+> **Record, not reference.** Written while migrating arduino-esp32 2.0.17 → 3.3.12.
+> It maps what the 2.x API changed and why each change was needed; it does not describe
+> the current tree. For that, see [`ARCHITECTURE.md`](ARCHITECTURE.md) and
+> [`DEVELOPMENT.md`](DEVELOPMENT.md).
+
 状态：**分支 `feature/core3`，源码已改，未编译验证**（工具链下载中）。
 
 ## 为什么
