@@ -12,6 +12,13 @@
 #ifndef BTWH_APP_CONFIG_H
 #define BTWH_APP_CONFIG_H
 
+// For the masked-code helper at the bottom of this file. Explicit rather than relying on the
+// sketch's prelude: arduino-cli injects <Arduino.h> into the .ino, not into every header, and
+// this one is also compiled by the host self test.
+#include <stddef.h>
+#include <stdio.h>
+#include <string.h>
+
 #include <stdint.h>
 
 namespace app {
