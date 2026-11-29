@@ -113,8 +113,9 @@ uint32_t nextBackoffMs(uint32_t current);
 // Like commands, OTA is live-only at the client: a retained URL would reflash the board
 // on every reconnect, so the retained guard (commandDeliveryAllowed) is applied to this
 // topic as well - the two-line cost of forgetting it is a boot loop.
+// tls receives true for an https:// URL. Default ports follow the scheme (443/80).
 bool parseOtaUrl(const char* text, char* host, size_t hostCap, uint16_t* port,
-                 char* path, size_t pathCap);
+                 char* path, size_t pathCap, bool* tls);
 
 // "<url>[ sha256=<64 hex>]" - the update command as it arrives on the ota topic.
 //
@@ -123,7 +124,7 @@ bool parseOtaUrl(const char* text, char* host, size_t hostCap, uint16_t* port,
 // worse than none - it looks like verification happened. hash receives lowercase hex, or an empty
 // string when the payload carried none.
 bool parseOtaCommand(const char* text, char* host, size_t hostCap, uint16_t* port,
-                     char* path, size_t pathCap, char* hash, size_t hashCap);
+                     char* path, size_t pathCap, char* hash, size_t hashCap, bool* tls);
 
 // The manifest version from update/latest: one printable line. Whitespace and CRLF around
 // it are trimmed (a shell publisher echoes a newline), the inside must be printable ASCII

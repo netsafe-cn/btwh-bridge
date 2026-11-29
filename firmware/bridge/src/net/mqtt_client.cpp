@@ -413,6 +413,7 @@ void handleOta(const wire::PublishInfo& in) {
   uint16_t port = 0;
   char     path[64];
   char     hash[65];
+  bool     tls = false;
   hash[0] = 0;
   if (strcmp(text, "install") == 0) {
     if (!gManifestUrl[0]) {
@@ -420,27 +421,28 @@ void handleOta(const wire::PublishInfo& in) {
       return;
     }
     Serial.println("[MQTT] ota: install (URL from update/url)");
-    if (!rules::parseOtaUrl(gManifestUrl, host, sizeof(host), &port, path, sizeof(path))) {
+    if (!rules::parseOtaUrl(gManifestUrl, host, sizeof(host), &port, path, sizeof(path),
+                            &tls)) {
       // The manifest URL was validated when it arrived; if this fires, the cache was
       // corrupted - say so rather than flash garbage.
       Serial.println("[MQTT] x cached manifest URL no longer parses; firmware unchanged");
       return;
     }
   } else if (!rules::parseOtaCommand(text, host, sizeof(host), &port, path, sizeof(path),
-                                     hash, sizeof(hash))) {
+                                     hash, sizeof(hash), &tls)) {
     Serial.printf("[MQTT] ota ignored: [%s] (http://host[:port]/path [sha256=<64 hex>], "
                   "or 'install')\n", text);
     return;
   } else {
-    Serial.printf("[MQTT] ota: %s:%u%s%s\n", host, (unsigned)port, path,
-                  hash[0] ? " (with sha256)" : " (no sha256)");
+    Serial.printf("[MQTT] ota: %s://%s:%u%s%s\n", tls ? "https" : "http", host, (unsigned)port,
+                  path, hash[0] ? " (with sha256)" : " (no sha256)");
   }
 
   // install() blocks for the length of the download (budgeted inside); the MQTT session
   // is idle-but-open during that and the broker may drop it - that is fine, because the
   // only two exits are "validated, reboot now" and "failed, the session recovers on the
   // next poll like any drop".
-  if (ota::install(host, port, path, hash)) {
+  if (ota::install(host, port, path, tls, hash)) {
     // Flush before the restart so the last line - the one a debugging human needs - is
     // not still in the UART FIFO when the chip resets.
     Serial.flush();
@@ -482,8 +484,9 @@ void handleManifestUrl(const wire::PublishInfo& in) {
   char     host[32];
   uint16_t port = 0;
   char     path[64];
-  if (text[0] && !rules::parseOtaUrl(text, host, sizeof(host), &port, path, sizeof(path))) {
-    Serial.println("[MQTT] update/url ignored (http://host[:port]/path only)");
+  if (text[0] && !rules::parseOtaUrl(text, host, sizeof(host), &port, path, sizeof(path),
+                                     nullptr)) {
+    Serial.println("[MQTT] update/url ignored (http(s)://host[:port]/path only)");
     return;
   }
   // An empty payload is a publish-clear (mqtt_watch publishes retained '' to reset);

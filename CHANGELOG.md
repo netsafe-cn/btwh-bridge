@@ -9,6 +9,30 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 _Nothing yet._
 
+## [1.2.0] - 2026-11-29
+
+### Added
+
+- **HTTPS OTA.** The `ota` command accepts an `https://` URL and the flasher uses a TLS client,
+  following the redirect GitHub answers a release asset with. This is what lets the bridge update
+  itself from the release attached to a tag with nobody in the room: until now the only reachable
+  sources were plain-HTTP hosts, which meant a LAN mirror - and adding one required the serial
+  console. It was the difference between an owner who is present and an owner who left the house.
+
+  Certificate validation is deliberately not attempted. The device has nobody available to refresh
+  a pinned root when it expires, and what actually makes an image trustworthy here is the SHA-256
+  from the same message. TLS buys reachability, not authenticity; the digest buys authenticity.
+
+- Redirects are followed strictly (`HTTPC_STRICT_FOLLOW_REDIRECTS`), because a 302 to a signed
+  asset URL was previously refused as "not 200".
+
+### Changed
+
+- `parseOtaUrl` and `parseOtaCommand` report the scheme (`tls` out-parameter) and default the port
+  by scheme: 443 for https, 80 for http. Case-sensitive as before - `HTTPS://` is a refusal.
+- Two more self-test checks: an https release URL parses with tls and port 443; an http URL
+  reports tls=false and port 80. Host total 510 -> 512.
+
 ## [1.1.0] - 2026-11-29
 
 ### Added

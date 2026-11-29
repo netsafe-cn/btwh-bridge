@@ -119,7 +119,7 @@ int hexValue(char c) {
 }  // namespace
 
 bool parseOtaCommand(const char* text, char* host, size_t hostCap, uint16_t* port,
-                     char* path, size_t pathCap, char* hash, size_t hashCap) {
+                     char* path, size_t pathCap, char* hash, size_t hashCap, bool* tls) {
   if (!host || !path || !hash || hashCap < 2) return false;
   hash[0] = 0;                                    // "no hash given" until proven otherwise
   if (!text) return false;
@@ -134,7 +134,7 @@ bool parseOtaCommand(const char* text, char* host, size_t hostCap, uint16_t* por
 
   char* space = strchr(buf, ' ');
   if (!space) {
-    return parseOtaUrl(buf, host, hostCap, port, path, pathCap);
+    return parseOtaUrl(buf, host, hostCap, port, path, pathCap, tls);
   }
   *space = 0;
   char* opts = space + 1;
@@ -150,11 +150,11 @@ bool parseOtaCommand(const char* text, char* host, size_t hostCap, uint16_t* por
   }
   hash[64] = 0;
 
-  return parseOtaUrl(buf, host, hostCap, port, path, pathCap);
+  return parseOtaUrl(buf, host, hostCap, port, path, pathCap, tls);
 }
 
 bool parseOtaUrl(const char* text, char* host, size_t hostCap, uint16_t* port,
-                 char* path, size_t pathCap) {
+                 char* path, size_t pathCap, bool* tls) {
   if (!text || !host || hostCap < 2 || !path || pathCap < 2) return false;
 
   // Bounded copy first: every decision below works on this buffer, so a URL of any
@@ -166,11 +166,20 @@ bool parseOtaUrl(const char* text, char* host, size_t hostCap, uint16_t* port,
   trimTrailing(buf, n);
   if (!buf[0] || isspace((unsigned char)buf[0])) return false;
 
-  // Scheme: exactly "http://". Case-sensitive on purpose (the contract documents lower
-  // case; "HTTP://" hiding in a payload is worth seeing, not silently accepting).
-  static const char kScheme[] = "http://";
-  const size_t schemeLen = sizeof(kScheme) - 1;
-  if (strncmp(buf, kScheme, schemeLen) != 0) return false;
+  // Scheme: exactly "http://" or "https://". Case-sensitive on purpose (the contract
+  // documents lower case; "HTTP://" hiding in a payload is worth seeing, not silently
+  // accepting). TLS matters for reach rather than secrecy: the release artifacts live on
+  // github.com, which serves nothing else, and the image hash is what makes them trustworthy.
+  bool useTls = false;
+  size_t schemeLen = 0;
+  if (strncmp(buf, "https://", 8) == 0) {
+    useTls = true;
+    schemeLen = 8;
+  } else if (strncmp(buf, "http://", 7) == 0) {
+    schemeLen = 7;
+  } else {
+    return false;
+  }
   const char* authority = buf + schemeLen;
 
   // Path starts at the first '/'; everything before it is host[:port]. No '/' means no
@@ -184,7 +193,7 @@ bool parseOtaUrl(const char* text, char* host, size_t hostCap, uint16_t* port,
   // is valid input), a URL authority cannot carry a raw ':' - an IPv6 host would need the
   // [bracket] form, which is out of scope. So a colon whose tail is not valid digits is a
   // malformed authority and is refused, and a colon with nothing after it is a typo.
-  long p = 80;
+  long p = useTls ? 443 : 80;
   size_t hostLen = hostPartLen;
   // Last ':' inside the authority, found backwards by hand: memrchr is a GNU extension
   // and this file must compile with the plain C standard library on the host.
@@ -226,6 +235,7 @@ bool parseOtaUrl(const char* text, char* host, size_t hostCap, uint16_t* port,
   memcpy(path, slash, pathLen);
   path[pathLen] = 0;
   if (port) *port = (uint16_t)p;
+  if (tls) *tls = useTls;
   return true;
 }
 
@@ -325,7 +335,8 @@ void checkOta(Tally& t, const char* text, bool wantOk, const char* wantHost,
   char host[32] = {0};
   uint16_t port = 0;
   char path[64] = {0};
-  const bool ok = parseOtaUrl(text, host, sizeof(host), &port, path, sizeof(path));
+  bool tls = false;
+  const bool ok = parseOtaUrl(text, host, sizeof(host), &port, path, sizeof(path), &tls);
   t.total++;
   if (ok != wantOk
       || (wantOk && (strcmp(host, wantHost) != 0 || port != (uint16_t)wantPort
@@ -445,7 +456,8 @@ SelfTestResult runSelfTest(LogFn log, void* ctx) {
            "192.0.2.10", 80, "/firmware.bin");            // default port
   checkOta(t, "http://nas.local:8123/ota/v2.bin\n", true,
            "nas.local", 8123, "/ota/v2.bin");                // trailing newline trimmed
-  checkOta(t, "https://192.0.2.10/firmware.bin", false, "", 0, "");   // no TLS in the flasher
+  checkOta(t, "https://192.0.2.10/firmware.bin", true,
+           "192.0.2.10", 443, "/firmware.bin");           // https since 1.2.0, default port 443
   checkOta(t, "HTTP://192.0.2.10/firmware.bin", false, "", 0, "");    // case-sensitive scheme
   checkOta(t, "ftp://192.0.2.10/firmware.bin", false, "", 0, "");
   checkOta(t, "192.0.2.10:8000/firmware.bin", false, "", 0, "");      // no scheme
@@ -467,7 +479,7 @@ SelfTestResult runSelfTest(LogFn log, void* ctx) {
     char path[64];
     t.total++;
     if (parseOtaUrl("http://192.0.2.10:8000/firmware.bin", tiny, sizeof(tiny), &port,
-                    path, sizeof(path))) {
+                    path, sizeof(path), nullptr)) {
       t.failed++;
       line(t, "  x parseOtaUrl: undersized host buffer accepted");
     }
@@ -480,7 +492,7 @@ SelfTestResult runSelfTest(LogFn log, void* ctx) {
     char tinyPath[8];
     t.total++;
     if (parseOtaUrl("http://192.0.2.10:8000/firmware.bin", host, sizeof(host), &port,
-                    tinyPath, sizeof(tinyPath))) {
+                    tinyPath, sizeof(tinyPath), nullptr)) {
       t.failed++;
       line(t, "  x parseOtaUrl: undersized path buffer accepted");
     }
@@ -498,7 +510,7 @@ SelfTestResult runSelfTest(LogFn log, void* ctx) {
       t.total++;
       hash[0] = 0;
       const bool got = parseOtaCommand(text, host, sizeof(host), &port, path, sizeof(path),
-                                       hash, sizeof(hash));
+                                       hash, sizeof(hash), nullptr);
       if (!got || strcmp(host, wantHost) != 0 || port != wantPort
           || strcmp(path, wantPath) != 0 || strcmp(hash, wantHash) != 0) {
         t.failed++;
@@ -510,7 +522,7 @@ SelfTestResult runSelfTest(LogFn log, void* ctx) {
       t.total++;
       hash[0] = 0;
       if (parseOtaCommand(text, host, sizeof(host), &port, path, sizeof(path), hash,
-                          sizeof(hash))) {
+                          sizeof(hash), nullptr)) {
         t.failed++;
         line(t, "  x parseOtaCommand accepted %s", what);
       }
@@ -536,6 +548,29 @@ SelfTestResult runSelfTest(LogFn log, void* ctx) {
     bad("a 65-character hash", "http://192.0.2.10:8000/app.bin sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b8555");
     bad("a non-hex character", "http://192.0.2.10:8000/app.bin sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b85z");
     bad("an unknown option", "http://192.0.2.10:8000/app.bin md5=e3b0c44298fc1c14");
+
+    // 9-11. https: the release artifacts are only reachable that way, so the scheme has to
+    // parse - with the default port, and with tls reported so the flasher picks a secure client.
+    {
+      bool tls = false;
+      t.total++;
+      if (!parseOtaCommand("https://github.com/netsafe-cn/btwh-bridge/releases/download/v1/app.bin",
+                           host, sizeof(host), &port, path, sizeof(path), hash, sizeof(hash),
+                           &tls)
+          || !tls || port != 443
+          || strcmp(host, "github.com") != 0
+          || strcmp(path, "/netsafe-cn/btwh-bridge/releases/download/v1/app.bin") != 0) {
+        t.failed++;
+        line(t, "  x https URL: tls=%d port=%u host=%s", tls, (unsigned)port, host);
+      }
+      t.total++;
+      if (!parseOtaUrl("http://192.0.2.10/app.bin", host, sizeof(host), &port, path,
+                       sizeof(path), &tls)
+          || tls || port != 80) {
+        t.failed++;
+        line(t, "  x http URL reported tls=%d port=%u", tls, (unsigned)port);
+      }
+    }
   }
 
   // ---- manifest version (update/latest): trim a shell echo, refuse the rest
