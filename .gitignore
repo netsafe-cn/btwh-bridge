@@ -132,3 +132,7 @@ watch_reappear.py
 watch_takeover.py
 启动调试台.bat
 firmware/bridge/tools/.hosttest/
+
+# Rotated logs: bosch_api.log was already ignored, .log.1 was not - a 2 MB file one
+# `git add -A` away from being published.
+*.log.[0-9]*

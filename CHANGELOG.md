@@ -9,6 +9,27 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 _Nothing yet._
 
+## [1.1.0] - 2026-11-29
+
+### Added
+
+- **OTA verifies what it downloads.** The `ota` topic accepts an optional trailing
+  `sha256=<64 hex>`: the image is hashed as it streams in, and a mismatch calls `Update.abort()`
+  before the slot is marked bootable, so the running firmware stays in charge. Without a hash the
+  install proceeds and the log says it is unverified - the allowlist still decides *where* an image
+  comes from, this decides *which image* it is, and those are different questions.
+- The command parser refuses a malformed hash instead of ignoring it. A 63-character pasted
+  digest, a non-hex character or an unknown option is a refusal, not a silent downgrade to "no
+  verification": an applied-when-it-fits rule would let a truncated paste look like it verified.
+- Eight self-test checks for the new grammar (case normalisation, both failure modes), running in
+  CI and on the board.
+
+### Changed
+
+- `net::rules::parseOtaCommand` replaces `parseOtaUrl` at the OTA call site; `ota::install` takes
+  the expected digest. `parseOtaUrl` itself is unchanged and still validates the retained
+  `update/url` topic.
+
 ## [1.0.3] - 2026-11-29
 
 **Built and tested, not deployed.** The device runs 1.0.2: this release changes no runtime

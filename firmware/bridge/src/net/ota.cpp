@@ -1,5 +1,7 @@
 #include "net/ota.h"
 
+#include <mbedtls/sha256.h>
+
 #include "net/boot_guard.h"
 
 #include <Arduino.h>
@@ -59,7 +61,7 @@ static bool allowedHost(const char* host) {
   return false;
 }
 
-bool install(const char* host, uint16_t port, const char* path) {
+bool install(const char* host, uint16_t port, const char* path, const char* expectedSha256) {
   if (!host || !host[0] || !path || !path[0]) return false;
   if (!allowedHost(host)) {
     Serial.printf("[OTA] x refused host '%s': not a release host\n", host);
@@ -99,6 +101,16 @@ bool install(const char* host, uint16_t port, const char* path) {
     Serial.printf("[OTA] x Update.begin failed (%s)\n", Update.errorString());
     http.end();
     return false;
+  }
+
+  // Content verification. The allowlist decides where the image comes from; this decides
+  // whether it is the image that was published. Both matter: a release host can serve the wrong
+  // file, and the URL arrives over a broker that is only as trustworthy as its password.
+  const bool verify = expectedSha256 && expectedSha256[0];
+  mbedtls_sha256_context sha;
+  if (verify) {
+    mbedtls_sha256_init(&sha);
+    mbedtls_sha256_starts(&sha, 0);           // 0 = SHA-256, not SHA-224
   }
 
   WiFiClient* stream = http.getStreamPtr();
@@ -145,6 +157,7 @@ bool install(const char* host, uint16_t port, const char* path) {
       // bytes so far already make a complete image.
       break;
     }
+    if (verify) mbedtls_sha256_update(&sha, buf, n);
     if (Update.write(buf, n) != n) {
       Serial.printf("[OTA] x flash write failed at %u bytes (%s)\n",
                     (unsigned)written, Update.errorString());
@@ -172,6 +185,27 @@ bool install(const char* host, uint16_t port, const char* path) {
     Update.abort();
     http.end();
     return false;
+  }
+
+  if (verify) {
+    uint8_t digest[32];
+    char    got[65];
+    mbedtls_sha256_finish(&sha, digest);
+    mbedtls_sha256_free(&sha);
+    for (int i = 0; i < 32; i++) snprintf(got + i * 2, 3, "%02x", digest[i]);
+    if (strcmp(got, expectedSha256) != 0) {
+      // Abort, do not proceed: the running image is untouched and the next boot still goes to
+      // the slot that is known to work.
+      Serial.printf("[OTA] x sha256 mismatch\n        expected %s\n        got      %s\n",
+                    expectedSha256, got);
+      Update.abort();
+      http.end();
+      return false;
+    }
+    Serial.printf("[OTA] + sha256 verified %s\n", got);
+  } else {
+    Serial.println("[OTA] ! installing without a content hash - the image is whatever the URL "
+                   "served");
   }
 
   // end(true): validate (checksum) and mark the slot bootable. A failure here leaves the
