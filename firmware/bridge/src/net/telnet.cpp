@@ -29,13 +29,13 @@ void attach(WiFiClient c) {
   snprintf(gPeer, sizeof(gPeer), "%s", ip.c_str());
   gLastSeq  = 0;          // force the first dump on the next poll
   gLastPush = 0;
-  log::write(log::Level::Info, "TELNET", "client %s attached (read-only)", gPeer);
+  logging::write(logging::Level::Info, "TELNET", "client %s attached (read-only)", gPeer);
 }
 
 void detach() {
   if (gClient) gClient.stop();
   gClient = WiFiClient();
-  if (gPeer[0]) log::write(log::Level::Info, "TELNET", "client %s gone", gPeer);
+  if (gPeer[0]) logging::write(logging::Level::Info, "TELNET", "client %s gone", gPeer);
   gPeer[0] = 0;
 }
 
@@ -59,7 +59,7 @@ void poll() {
     gServer.begin();
     gServer.setNoDelay(true);
     gStarted = true;
-    log::write(log::Level::Info, "TELNET", "listening on :%u", (unsigned)kPort);
+    logging::write(logging::Level::Info, "TELNET", "listening on :%u", (unsigned)kPort);
   }
 
   if (!gClient || !gClient.connected()) {
@@ -72,12 +72,12 @@ void poll() {
   // receive buffer is what makes a stuck client block the accept path.
   while (gClient.available()) gClient.read();
 
-  const uint32_t seq = log::sequence();
+  const uint32_t seq = logging::sequence();
   if (seq == gLastSeq) return;
   const uint32_t now = millis();
   if (gLastPush != 0 && (now - gLastPush) < kCoalesceMs) return;
 
-  const size_t n = log::dump(gSendBuf, sizeof(gSendBuf));
+  const size_t n = logging::dump(gSendBuf, sizeof(gSendBuf));
   if (n == 0) return;
 
   // availableForWrite() is the only honest answer about whether a write will block. On a slow

@@ -78,7 +78,7 @@ void disarmRetry() { gRetryArmed = false; }
 
 void banner(const char* s) {
   Serial.printf("\n===== %s =====\n", s);
-  log::mirror("BOOT", "===== %s =====", s);
+  logging::mirror("BOOT", "===== %s =====", s);
 }
 
 // ---------------------------------------------------------------- auth transport
@@ -100,7 +100,7 @@ int txWait(void* /*ctx*/, uint8_t sub, uint32_t timeoutMs) {
 
 void txLog(void* /*ctx*/, const char* line) {
   Serial.printf("[AUTH] %s\n", line);
-  log::mirror("AUTH", "%s", line);   // the retry ladder lives here; it must be visible off-box
+  logging::mirror("AUTH", "%s", line);   // the retry ladder lives here; it must be visible off-box
 }
 
 auth::Transport transport() {
@@ -135,32 +135,32 @@ void printA0(const proto::A0State& s) {
 bool doLogin() {
   uint8_t mac[6];
   if (!ble::parseMac(gCfg->login, mac)) {
-    log::mirror("AUTH", "bad login MAC; fix it with mac AA:BB:CC:DD:EE:FF");
+    logging::mirror("AUTH", "bad login MAC; fix it with mac AA:BB:CC:DD:EE:FF");
     gLast = auth::kBadInput;
     return false;
   }
   if (!auth::pinValid(gCfg->pin)) {
-    log::mirror("AUTH", "panel code empty or not six digits. Enter one first.");
+    logging::mirror("AUTH", "panel code empty or not six digits. Enter one first.");
     gLast = auth::kBadInput;
     return false;
   }
 
   char macText[18];
   ble::formatMac(mac, macText);
-  log::mirror("AUTH", "submitting MAC = %s (device whitelist)", macText);
+  logging::mirror("AUTH", "submitting MAC = %s (device whitelist)", macText);
 
   const auth::Transport t = transport();
   uint8_t r07 = 0, r08 = 0;
 
   if (!auth::submitMac(t, mac, &r07)) {
     gLast = ble::isConnected() ? auth::kNoResponse : auth::kLinkLost;
-    log::mirror("AUTH", "x A2/07 gave no usable reply (see the attempts above)");
+    logging::mirror("AUTH", "x A2/07 gave no usable reply (see the attempts above)");
     return false;
   }
-  log::mirror("AUTH", "+ MAC reply received [4/5]");
+  logging::mirror("AUTH", "+ MAC reply received [4/5]");
 
   if (r07 == 0x3C || r07 == 0x5A) {
-    log::mirror("AUTH", "x device asks to cool down (%02X)", (unsigned)cool);
+    logging::mirror("AUTH", "x device asks to cool down (%02X)", (unsigned)cool);
     Serial.printf("[AUTH] x device asks to cool down (%02X), retry in %s\n",
                   r07, r07 == 0x3C ? "30 s" : "90 s");
     gLast = auth::kCooldown;
@@ -168,16 +168,16 @@ bool doLogin() {
   }
 
   delay(1000);   // app: sendLoginPass always sleeps 1000 ms first
-  log::mirror("AUTH", "submitting the code (six digits, one byte per digit)");
+  logging::mirror("AUTH", "submitting the code (six digits, one byte per digit)");
   if (!auth::submitCode(t, gCfg->pin, &r08)) {
     gLast = ble::isConnected() ? auth::kNoResponse : auth::kLinkLost;
-    log::mirror("AUTH", "x A2/08 gave no usable reply (see the attempts above)");
+    logging::mirror("AUTH", "x A2/08 gave no usable reply (see the attempts above)");
     return false;
   }
 
   gLast = auth::classify(r07, r08);
   if (gLast == auth::kOk) {
-    log::mirror("AUTH", "+ authorised [5/5], waiting for A0 broadcasts...");
+    logging::mirror("AUTH", "+ authorised [5/5], waiting for A0 broadcasts...");
     return true;
   }
   Serial.printf("[AUTH] x authorisation failed: %s (A2/07=%02X A2/08=%02X)\n",
@@ -195,7 +195,7 @@ void noteCodeChanged() { gBondStale = true; }
 bool start(bool forceRebond) {
   if (!gCfg) return false;
   if (gRunning) {
-    log::mirror("BUSY", "session running; type reboot to interrupt");
+    logging::mirror("BUSY", "session running; type reboot to interrupt");
     return false;
   }
   if (!gCfg->pinValid()) {
@@ -225,7 +225,7 @@ bool start(bool forceRebond) {
 
   ble::setPasskey(gCfg->pinValue());
   if (forceRebond || gBondStale) {
-    log::mirror("SMP", "clearing the old local bond (preparing to pair again)");
+    logging::mirror("SMP", "clearing the old local bond (preparing to pair again)");
     ble::clearBonds();
     gBondStale = false;
     delay(200);
@@ -234,7 +234,7 @@ bool start(bool forceRebond) {
   banner("starting session");
   Serial.printf("[CFG ] heater=%s  loginMAC=%s  code=%s\n",
                 gCfg->heater, gCfg->login, maskedCode(gCfg->pin));
-  log::mirror("CFG", "heater=%s loginMAC=%s code=%s", gCfg->heater, gCfg->login,
+  logging::mirror("CFG", "heater=%s loginMAC=%s code=%s", gCfg->heater, gCfg->login,
                        maskedCode(gCfg->pin));
 
   bool ok = ble::connect(gCfg->heater, 15);
@@ -247,7 +247,7 @@ bool start(bool forceRebond) {
 
   if (!ok) {
     Serial.printf("\n[result] x failed (%s).\n", auth::reasonText(gLast));
-    log::mirror("RESULT", "x failed (%s)", auth::reasonText(gLast));
+    logging::mirror("RESULT", "x failed (%s)", auth::reasonText(gLast));
     ble::disconnect();
     gPhase = kFailed;
 
@@ -262,12 +262,12 @@ bool start(bool forceRebond) {
     if (gFailures >= kQuietAfter) {
       Serial.printf("[RETRY] %d failures in a row: going quiet for 15 min, then starting over\n",
                     gFailures);
-      log::mirror("RETRY", "%d failures in a row: quiet for 15 min", gFailures);
+      logging::mirror("RETRY", "%d failures in a row: quiet for 15 min", gFailures);
       delayMs  = kQuietMs;
       gFailures = 0;              // the ladder restarts once the silence is over
     } else {
       Serial.printf("[RETRY] attempt %d failed; next try in 2 min\n", gFailures);
-      log::mirror("RETRY", "attempt %d failed; next try in 2 min", gFailures);
+      logging::mirror("RETRY", "attempt %d failed; next try in 2 min", gFailures);
       delayMs = kRetryAfterFailMs;
     }
     armRetry(delayMs);
@@ -297,7 +297,7 @@ void poll() {
   if (!ble::isConnected()) {
     // Was a blocking delay(5000) + immediate start(): it froze loop() (and with it MQTT and
     // the console) and reconnected inside the heater's refusal window.
-    log::mirror("CONN", "link dropped; scheduling a fresh session in 1 min");
+    logging::mirror("CONN", "link dropped; scheduling a fresh session in 1 min");
     gPhase = kWaitCode;
     ble::disconnect();
     armRetry(kRetryAfterDropMs);
@@ -308,7 +308,7 @@ void poll() {
   static uint32_t lastWarn = 0;
   if (gA0Count == 0 && millis() - gSessionStart > 30000 && millis() - lastWarn > 15000) {
     lastWarn = millis();
-    log::mirror("WARN", "30 s connected with no A0: A2/08 likely failed, read a new code");
+    logging::mirror("WARN", "30 s connected with no A0: A2/08 likely failed, read a new code");
   }
 }
 
@@ -316,7 +316,7 @@ void shutdown() {
   gPhase = kWaitCode;          // stop poll() from reconnecting while we tear down
   disarmRetry();
   if (ble::isConnected()) {
-    log::mirror("CONN", "closing the link cleanly before restart");
+    logging::mirror("CONN", "closing the link cleanly before restart");
     ble::disconnect();
     delay(300);                // let LL_TERMINATE_IND reach the heater before the CPU resets
   }
@@ -356,7 +356,7 @@ const char* configuredHeater() { return gCfg ? gCfg->heater : ""; }
 
 bool setSetpoint(int celsius) {
   if (gPhase != kRunning || !ble::isConnected()) {
-    log::mirror("CMD", "setpoint refused: no authorised link");
+    logging::mirror("CMD", "setpoint refused: no authorised link");
     return false;
   }
   // The row named in config, not the compiled-in default. profiles.json has carried setpoint
@@ -377,7 +377,7 @@ bool setSetpoint(int celsius) {
   // the very same row.
   const uint8_t data[4] = {p.write_type, p.write_id, p.write_index, (uint8_t)celsius};
   const bool ok = ble::send(proto::kRecvBiz, proto::kCmdWriteParam, data, sizeof(data));
-  log::mirror("CMD", "set %d C -> %s", celsius, ok ? "frame sent" : "send FAILED");
+  logging::mirror("CMD", "set %d C -> %s", celsius, ok ? "frame sent" : "send FAILED");
   return ok;
 }
 
@@ -397,13 +397,13 @@ void onState(const uint8_t* payload, size_t len) {
     gOutRejects++;
     // Also into the ring: this is the one line a remote reader needs, and until now it existed
     // only on the UART - which is exactly why the 99.9 C investigation had to wait for a laptop
-    // to be plugged in. log::write echoes to Serial as well, so nothing is lost locally.
+    // to be plugged in. logging::write echoes to Serial as well, so nothing is lost locally.
     char hex[104];
     int  hp = 0;
     for (size_t i = 0; i < len && i < 32 && hp < (int)sizeof(hex) - 3; i++) {
       hp += snprintf(hex + hp, sizeof(hex) - (size_t)hp, "%02x", payload[i]);
     }
-    log::write(log::Level::Warn, "A0",
+    logging::write(logging::Level::Warn, "A0",
                         "rejected temp_out=%.1f (keeping %.1f) raw=%s",
                         next.temp_out, gLastState.temp_out, hex);
     next.temp_out = gLastState.temp_out;
@@ -422,10 +422,10 @@ void onState(const uint8_t* payload, size_t len) {
 void onLoginReply(uint8_t sub, uint8_t value) {
   if (sub == 0x07) {
     gReply07 = value;
-    log::mirror("AUTH", "+ A2/07 reply = %02X  (%s)", value, auth::windowText(value));
+    logging::mirror("AUTH", "+ A2/07 reply = %02X  (%s)", value, auth::windowText(value));
   } else {
     gReply08 = value;
-    log::mirror("AUTH", "+ A2/08 reply = %02X  (%s)", value, auth::codeText(value));
+    logging::mirror("AUTH", "+ A2/08 reply = %02X  (%s)", value, auth::codeText(value));
   }
 }
 

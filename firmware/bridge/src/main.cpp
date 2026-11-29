@@ -530,9 +530,9 @@ static void printStatus() {
   net::mqttStatusText(mqtt, sizeof(mqtt));
   Serial.printf("  mqtt       : %s\n", mqtt);
   Serial.printf("  log ring   : %lu lines, %u/%u bytes, level=%s\n",
-                (unsigned long)log::lineCount(),
-                (unsigned)log::used(), (unsigned)4096,
-                log::levelName(log::level()));
+                (unsigned long)logging::lineCount(),
+                (unsigned)logging::used(), (unsigned)4096,
+                logging::levelName(logging::level()));
   Serial.printf("  telnet     : %s\n",
                 net::telnet::active() ? net::telnet::peer() : "no client (port 23)");
 }
@@ -558,9 +558,9 @@ static void printHeap() {
 // that always works - a USB cable, which is what a field report usually has anyway.
 static void doLogDump() {
   static char buf[4300];
-  const size_t n = log::dump(buf, sizeof(buf));
+  const size_t n = logging::dump(buf, sizeof(buf));
   Serial.printf("--- log ring: %lu lines, %u bytes shown ---\n",
-                (unsigned long)log::lineCount(), (unsigned)n);
+                (unsigned long)logging::lineCount(), (unsigned)n);
   if (n) Serial.write((const uint8_t*)buf, n);
   Serial.println("--- end of log ---");
 }
@@ -599,12 +599,12 @@ static void setLogLevel(const String& arg) {
   String a = arg;
   a.trim();
   a.toLowerCase();
-  if (a == "error")      log::setLevel(log::Level::Error);
-  else if (a == "warn")  log::setLevel(log::Level::Warn);
-  else if (a == "info")  log::setLevel(log::Level::Info);
-  else if (a == "debug") log::setLevel(log::Level::Debug);
+  if (a == "error")      logging::setLevel(logging::Level::Error);
+  else if (a == "warn")  logging::setLevel(logging::Level::Warn);
+  else if (a == "info")  logging::setLevel(logging::Level::Info);
+  else if (a == "debug") logging::setLevel(logging::Level::Debug);
   else { Serial.println("[CFG] loglevel error|warn|info|debug"); return; }
-  Serial.printf("[CFG] loglevel=%s\n", log::levelName(log::level()));
+  Serial.printf("[CFG] loglevel=%s\n", logging::levelName(logging::level()));
 }
 
 // The plausibility window is one comparison, so an answer that disagrees with the source means
@@ -1011,12 +1011,12 @@ static void armWatchdog() {
   esp_task_wdt_add(NULL);                  // the Arduino loop task
   Serial.printf("[BOOT] watchdog armed: %lu s, panic on timeout (reset reason will read task_wdt)\n",
                 (unsigned long)kWatchdogSec);
-  log::write(log::Level::Info, "BOOT",
+  logging::write(logging::Level::Info, "BOOT",
                       "watchdog armed: %lu s", (unsigned long)kWatchdogSec);
   // "pending" after an OTA is the boot that still has to prove itself; "direct" means this slot
   // was written over USB and no swap has happened yet.
   Serial.printf("[BOOT] slot %s state=%s\n", net::ota::runningSlot(), net::ota::runningState());
-  log::write(log::Level::Info, "BOOT", "slot %s state=%s",
+  logging::write(logging::Level::Info, "BOOT", "slot %s state=%s",
                       net::ota::runningSlot(), net::ota::runningState());
 }
 
@@ -1029,7 +1029,7 @@ void setup() {
   // string: the banner and the attributes payload cannot disagree if they share a source.
   // Also into the ring: a board on a charger can then say how it booted, which is the first
   // question every remote diagnosis starts with.
-  log::write(log::Level::Info, "BOOT",
+  logging::write(logging::Level::Info, "BOOT",
                       "firmware %s reset=%s", net::kFirmwareVersion, net::bootReason());
   pinMode(kBootPin, INPUT_PULLUP);   // BOOT key: polled in loop(), never read during setup
 

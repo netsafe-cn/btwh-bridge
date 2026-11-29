@@ -20,7 +20,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-namespace log {
+namespace logging {
 
 // Ordered by severity: a line is kept when its level is <= the configured one.
 enum class Level : uint8_t { Error = 0, Warn = 1, Info = 2, Debug = 3 };
@@ -54,5 +54,5 @@ uint32_t sequence();
 size_t   used();
 uint32_t lineCount();
 
-}  // namespace log
+}  // namespace logging
 

@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 
-namespace log {
+namespace logging {
 namespace {
 
 // 4 KB: about 60 lines of the widths this firmware prints, and small enough that losing it to a
@@ -117,5 +117,5 @@ uint32_t sequence() { return gSeq; }
 size_t   used()     { return gUsed; }
 uint32_t lineCount() { return gLines; }
 
-}  // namespace log
+}  // namespace logging
 
