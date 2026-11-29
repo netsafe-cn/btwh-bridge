@@ -118,63 +118,39 @@ int hexValue(char c) {
 
 }  // namespace
 
-bool parseOtaCommand(const char* text, OtaSource* out, size_t maxOut, size_t* count,
-                     char* hash, size_t hashCap) {
-  if (!out || maxOut == 0 || !count || !hash || hashCap < 2) return false;
-  *count = 0;
+bool parseOtaCommand(const char* text, char* host, size_t hostCap, uint16_t* port,
+                     char* path, size_t pathCap, char* hash, size_t hashCap, bool* tls) {
+  if (!host || !path || !hash || hashCap < 2) return false;
   hash[0] = 0;                                    // "no hash given" until proven otherwise
   if (!text) return false;
 
-  // Bounded copy first: a long paste is refused before any of it is inspected. 384 bytes holds
-  // three release-host URLs plus a digest, which is the largest command the grammar allows.
-  char buf[384];
+  // The URL grammar allows no whitespace, so the first space is the separator and there is at
+  // most one option after it. Everything is copied into a bounded buffer first: a long paste is
+  // refused before any of it is inspected.
+  char buf[192];
   const size_t n = strlen(text);
   if (n == 0 || n >= sizeof(buf)) return false;
   memcpy(buf, text, n + 1);
 
-  // Tokens are separated by single spaces. The optional last token is the digest; every token
-  // before it is a URL. Refusing on an unknown token rather than skipping it is deliberate: a
-  // command that half-applies leaves the operator believing something that is not true.
-  char* first = buf;
-  while (*first == ' ') first++;
-  if (!*first) return false;
-
-  size_t found = 0;
-  char*  token = first;
-  while (token && *token) {
-    char* next = strchr(token, ' ');
-    if (next) {
-      *next = 0;
-      next++;
-      while (next && *next == ' ') next++;
-    }
-
-    if (strncmp(token, "sha256=", 7) == 0) {
-      if (found == 0) return false;               // a digest with nothing to fetch
-      const char* hex = token + 7;
-      if (strlen(hex) != 64) return false;
-      for (int i = 0; i < 64; i++) {
-        const int v = hexValue(hex[i]);
-        if (v < 0) return false;
-        hash[i] = (char)("0123456789abcdef"[v]);
-      }
-      hash[64] = 0;
-      if (next && *next) return false;            // nothing may follow the digest
-      break;
-    }
-
-    if (found == maxOut) return false;            // more mirrors than the bridge will hold
-    if (!parseOtaUrl(token, out[found].host, sizeof(out[found].host), &out[found].port,
-                     out[found].path, sizeof(out[found].path), &out[found].tls)) {
-      return false;                               // one bad URL fails the whole command
-    }
-    found++;
-    token = next;
+  char* space = strchr(buf, ' ');
+  if (!space) {
+    return parseOtaUrl(buf, host, hostCap, port, path, pathCap, tls);
   }
+  *space = 0;
+  char* opts = space + 1;
+  while (*opts == ' ') opts++;
+  if (strncmp(opts, "sha256=", 7) != 0) return false;
+  const char* hex = opts + 7;
+  if (strlen(hex) != 64) return false;
 
-  if (found == 0) return false;
-  *count = found;
-  return true;
+  for (int i = 0; i < 64; i++) {
+    const int v = hexValue(hex[i]);
+    if (v < 0) return false;
+    hash[i] = (char)("0123456789abcdef"[v]);      // normalise case: compare once, in one form
+  }
+  hash[64] = 0;
+
+  return parseOtaUrl(buf, host, hostCap, port, path, pathCap, tls);
 }
 
 bool parseOtaUrl(const char* text, char* host, size_t hostCap, uint16_t* port,
@@ -522,88 +498,79 @@ SelfTestResult runSelfTest(LogFn log, void* ctx) {
     }
   }
 
-  // ---- ota command: "<url> [<url>...] [sha256=<64 hex>]"
+  // ---- ota command: "<url>[ sha256=<64 hex>]"
   {
-    const char* kUrl   = "http://192.0.2.10:8000/app.bin";
-    const char* kHash  = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
-    const char* kUpper = "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855";
-    rules::OtaSource src[rules::kMaxOtaSources];
-    char    hash[65];
-    size_t  count = 0;
+    const char* kUrl  = "http://192.0.2.10:8000/app.bin";
+    const char* kHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+    char host[32], path[64], hash[65];
+    uint16_t port = 0;
 
-    auto ok = [&](const char* text, size_t wantCount, const char* wantHash) {
+    auto ok = [&](const char* text, const char* wantHost, uint16_t wantPort, const char* wantPath,
+                  const char* wantHash) {
       t.total++;
-      count = 0;
-      if (!parseOtaCommand(text, src, rules::kMaxOtaSources, &count, hash, sizeof(hash))
-          || count != wantCount || strcmp(hash, wantHash) != 0) {
+      hash[0] = 0;
+      const bool got = parseOtaCommand(text, host, sizeof(host), &port, path, sizeof(path),
+                                       hash, sizeof(hash), nullptr);
+      if (!got || strcmp(host, wantHost) != 0 || port != wantPort
+          || strcmp(path, wantPath) != 0 || strcmp(hash, wantHash) != 0) {
         t.failed++;
-        line(t, "  x parseOtaCommand(\"%s\"): count=%u hash=%s", text, (unsigned)count, hash);
+        line(t, "  x parseOtaCommand(\"%s\"): ok=%d host=%s:%u%s hash=%s", text, got, host,
+             (unsigned)port, path, hash);
       }
     };
     auto bad = [&](const char* what, const char* text) {
       t.total++;
-      count = 0;
-      if (parseOtaCommand(text, src, rules::kMaxOtaSources, &count, hash, sizeof(hash))) {
+      hash[0] = 0;
+      if (parseOtaCommand(text, host, sizeof(host), &port, path, sizeof(path), hash,
+                          sizeof(hash), nullptr)) {
         t.failed++;
         line(t, "  x parseOtaCommand accepted %s", what);
       }
     };
 
-    char two[256];
-    snprintf(two, sizeof(two), "http://198.51.100.7:8123/local/app.bin %s sha256=%s", kUrl, kHash);
-    char three[384];
-    snprintf(three, sizeof(three), "http://a.local/app.bin http://b.local/app.bin %s sha256=%s",
-             kUrl, kHash);
-    char four[384];
-    snprintf(four, sizeof(four), "http://a/x http://b/x http://c/x http://d/x sha256=%s", kHash);
+    char withHash[128];
+    snprintf(withHash, sizeof(withHash), "%s sha256=%s", kUrl, kHash);
 
-    // 1-2. One URL, with and without a digest; the digest must not leak between calls.
-    ok(kUrl, 1, "");
-    char one[192];
-    snprintf(one, sizeof(one), "%s sha256=%s", kUrl, kHash);
-    ok(one, 1, kHash);
+    // 1-2. The plain URL still works, and yields an empty hash rather than a stale one.
+    ok(kUrl, "192.0.2.10", 8000, "/app.bin", "");
+    ok("http://192.0.2.10/app.bin", "192.0.2.10", 80, "/app.bin", "");
 
-    // 3. Two sources keep their order - order is the caller's statement of preference.
-    ok(two, 2, kHash);
-    t.total++;
-    if (strcmp(src[0].host, "198.51.100.7") != 0 || src[0].port != 8123
-        || strcmp(src[1].host, "192.0.2.10") != 0 || src[1].port != 8000) {
-      t.failed++;
-      line(t, "  x multi-source order: %s:%u then %s:%u", src[0].host, (unsigned)src[0].port,
-           src[1].host, (unsigned)src[1].port);
-    }
+    // 3. The hash is captured, lowercased.
+    ok(withHash, "192.0.2.10", 8000, "/app.bin", kHash);
 
-    // 4. Three is the ceiling and it works; four is refused rather than truncated, because a
-    //    silently dropped mirror looks like one that was tried and failed.
-    ok(three, 3, kHash);
-    bad("four sources", four);
+    // 4. Upper case normalises - the same image must verify whoever wrote the manifest.
+    ok("http://192.0.2.10:8000/app.bin sha256=E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+       "192.0.2.10", 8000, "/app.bin", kHash);
 
-    // 5. Upper case normalises: the digest compares in one form only.
-    char upper[192];
-    snprintf(upper, sizeof(upper), "%s sha256=%s", kUrl, kUpper);
-    ok(upper, 1, kHash);
+    // 5-8. A hash that is not a hash is refused, never ignored: an applied-when-it-fits rule
+    // would let a truncated paste look like verification.
+    bad("a 63-character hash", "http://192.0.2.10:8000/app.bin sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b85");
+    bad("a 65-character hash", "http://192.0.2.10:8000/app.bin sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b8555");
+    bad("a non-hex character", "http://192.0.2.10:8000/app.bin sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b85z");
+    bad("an unknown option", "http://192.0.2.10:8000/app.bin md5=e3b0c44298fc1c14");
 
-    // 6. Per-source scheme: https and http may be mixed, and each keeps its own tls flag.
+    // 9-11. https: the release artifacts are only reachable that way, so the scheme has to
+    // parse - with the default port, and with tls reported so the flasher picks a secure client.
     {
+      bool tls = false;
       t.total++;
-      char mix[192];
-      snprintf(mix, sizeof(mix), "https://github.com/a/app.bin http://198.51.100.7/app.bin");
-      if (!parseOtaCommand(mix, src, rules::kMaxOtaSources, &count, hash, sizeof(hash))
-          || count != 2 || !src[0].tls || src[0].port != 443 || src[1].tls || src[1].port != 80) {
+      if (!parseOtaCommand("https://github.com/netsafe-cn/btwh-bridge/releases/download/v1/app.bin",
+                           host, sizeof(host), &port, path, sizeof(path), hash, sizeof(hash),
+                           &tls)
+          || !tls || port != 443
+          || strcmp(host, "github.com") != 0
+          || strcmp(path, "/netsafe-cn/btwh-bridge/releases/download/v1/app.bin") != 0) {
         t.failed++;
-        line(t, "  x mixed schemes: count=%u tls0=%d port0=%u tls1=%d port1=%u", (unsigned)count,
-             src[0].tls, (unsigned)src[0].port, src[1].tls, (unsigned)src[1].port);
+        line(t, "  x https URL: tls=%d port=%u host=%s", tls, (unsigned)port, host);
+      }
+      t.total++;
+      if (!parseOtaUrl("http://192.0.2.10/app.bin", host, sizeof(host), &port, path,
+                       sizeof(path), &tls)
+          || tls || port != 80) {
+        t.failed++;
+        line(t, "  x http URL reported tls=%d port=%u", tls, (unsigned)port);
       }
     }
-
-    // 7-11. Refusals. A command that half-applies is worse than one that fails: the operator
-    //       reads the log, not the device's intentions.
-    bad("a 63-character digest", "http://192.0.2.10/a sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b85");
-    bad("a non-hex digest", "http://192.0.2.10/a sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b85z");
-    bad("a digest with no URL", "sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
-    bad("an unknown option", "http://192.0.2.10/a md5=e3b0c44298fc1c14");
-    bad("a bad second URL", "http://192.0.2.10/a ftp://192.0.2.10/b");
-    bad("a token after the digest", "http://192.0.2.10/a sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 extra");
   }
 
   // ---- manifest version (update/latest): trim a shell echo, refuse the rest

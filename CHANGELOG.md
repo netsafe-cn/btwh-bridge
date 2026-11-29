@@ -9,6 +9,29 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 _Nothing yet._
 
+## [1.3.1] - 2026-11-29
+
+### Fixed
+
+- **The log ring was blind to the connection.** 298 lines went straight to `Serial`, 8 went to the
+  ring that telnet serves - and the eight were boot, watchdog, slot and "client attached". When the
+  bridge came back from the heater without linking, the only remote channel said nothing about
+  scanning, connecting, pairing or logging in. That is diagnosable from a laptop on the same desk;
+  it is not diagnosable from another city, which is the case that channel exists for.
+
+  The forty lines that answer "why is it not connecting" - scan, connect, pair, secure connection,
+  auth submits and replies, the failure result, the retry ladder - now go through `logging::mirror`,
+  which writes both sinks in one call. A0 frames stay serial-only on purpose: one per second would
+  evict everything else from a 4 KB ring.
+
+### Changed
+
+- `net/logring` became `log/log`. It was a leaf module living inside a layer that may not know
+  about MQTT, so the first connection log in `app/` or `ble/` that wanted the ring was a violation
+  of ADR-008. The ring includes `<Arduino.h>`; `net/` may not. Moving it fixed both, and the layer
+  table in `AGENTS.md` gained a row. The namespace is `logging`, not `log`: `<math.h>` already
+  declares a function with that name, and the firmware compile is the only job that noticed.
+
 ## [1.3.0] - 2026-11-29
 
 ### Added
