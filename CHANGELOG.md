@@ -9,6 +9,20 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 _Nothing yet._
 
+## [1.2.1] - 2026-11-29
+
+### Fixed
+
+- **An https update command was silently ignored.** `handleOta` copied the payload into a
+  128-byte buffer; an `https://github.com/.../app.bin sha256=<64 hex>` command is 145 characters,
+  so it was truncated, failed to parse, and the bridge logged nothing a user would see. The buffer
+  is 192 now, and a payload that still does not fit is **refused with a log line** instead of
+  truncated - a cut command that still parses into something plausible is the failure mode this
+  project keeps meeting.
+
+  Found on hardware, not in review: 1.2.0's https path had never been exercised because the first
+  attempt (over the LAN) fitted in the old buffer.
+
 ## [1.2.0] - 2026-11-29
 
 ### Added
