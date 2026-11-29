@@ -338,6 +338,29 @@ A malformed digest is **refused**, not ignored: 63 characters, a stray non-hex b
 option name all fail closed. A verification step that silently does not apply is worse than none,
 because it looks like it happened.
 
+### Several mirrors, tried in order (1.3.0)
+
+A single hard-coded release URL assumes two things that are not true from a home network in
+China: that the host is reachable, and that it is fast. The command now takes up to three URLs:
+
+```
+btwh/<id>/ota → http://homeassistant.local:8123/local/app.bin \
+                http://bucket.oss-cn-hangzhou.aliyuncs.com/btwh/app.bin \
+                https://github.com/<owner>/<repo>/releases/download/v1.3.0/app.bin \
+                sha256=<64 hex>
+```
+
+Tried left to right, stopping at the first that verifies. Order is the caller's preference; the
+release host conventionally goes last because it is always correct but not always reachable.
+
+Why trying several is safe: the digest applies to every source. A mirror serving a different image
+is refused by the hash, not trusted because it answered. Without that property, fallback would be
+a way to get the wrong firmware installed.
+
+This is the pattern the comparable projects use - Tasmota's device fetches from a plain-HTTP host
+(`ota.tasmota.com`) with `OtaUrl` pointing anywhere, while GitHub stays the source of truth. The
+release pipeline here already attaches checksums; mirrors only change where the bytes come from.
+
 ### HTTPS: not yet, and why (open P0)
 
 1.2.0 accepted `https://`; 1.2.1 made the command buffer big enough to carry it. The first real

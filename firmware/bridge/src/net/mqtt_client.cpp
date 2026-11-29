@@ -422,6 +422,8 @@ void handleOta(const wire::PublishInfo& in) {
   char     path[64];
   char     hash[65];
   bool     tls = false;
+  rules::OtaSource sources[rules::kMaxOtaSources];
+  size_t   sourceCount = 0;
   hash[0] = 0;
   if (strcmp(text, "install") == 0) {
     if (!gManifestUrl[0]) {
@@ -436,21 +438,48 @@ void handleOta(const wire::PublishInfo& in) {
       Serial.println("[MQTT] x cached manifest URL no longer parses; firmware unchanged");
       return;
     }
-  } else if (!rules::parseOtaCommand(text, host, sizeof(host), &port, path, sizeof(path),
-                                     hash, sizeof(hash), &tls)) {
-    Serial.printf("[MQTT] ota ignored: [%s] (http://host[:port]/path [sha256=<64 hex>], "
-                  "or 'install')\n", text);
+  } else if (!rules::parseOtaCommand(text, sources, rules::kMaxOtaSources, &sourceCount,
+                                     hash, sizeof(hash))) {
+    Serial.printf("[MQTT] ota ignored: [%s] (1-3 URLs, then optional sha256=<64 hex>)\n", text);
     return;
   } else {
-    Serial.printf("[MQTT] ota: %s://%s:%u%s%s\n", tls ? "https" : "http", host, (unsigned)port,
-                  path, hash[0] ? " (with sha256)" : " (no sha256)");
+    // The single-URL form still fills host/port/path so the 'install' branch above and the log
+    // below can stay as they were; multiple sources are tried in the loop underneath.
+    if (sourceCount >= 1) {
+      snprintf(host, sizeof(host), "%s", sources[0].host);
+      port = sources[0].port;
+      snprintf(path, sizeof(path), "%s", sources[0].path);
+      tls = sources[0].tls;
+    }
+    Serial.printf("[MQTT] ota: %u source(s), first %s://%s:%u%s%s\n", (unsigned)sourceCount,
+                  tls ? "https" : "http", host, (unsigned)port, path,
+                  hash[0] ? " (with sha256)" : " (no sha256)");
   }
 
   // install() blocks for the length of the download (budgeted inside); the MQTT session
   // is idle-but-open during that and the broker may drop it - that is fine, because the
   // only two exits are "validated, reboot now" and "failed, the session recovers on the
   // next poll like any drop".
-  if (ota::install(host, port, path, tls, hash)) {
+  // Try the sources in the order they were given. A failure is not fatal: the next mirror may be
+  // reachable when this one is not, and the digest is what decides whether an image is accepted.
+  bool installed = false;
+  if (sourceCount == 0) {
+    installed = ota::install(host, port, path, tls, hash);     // the 'install' verb path
+  } else {
+    for (size_t i = 0; i < sourceCount && !installed; i++) {
+      if (i > 0) {
+        Serial.printf("[OTA] trying source %u of %u: %s://%s:%u%s\n", (unsigned)(i + 1),
+                      (unsigned)sourceCount, sources[i].tls ? "https" : "http",
+                      sources[i].host, (unsigned)sources[i].port, sources[i].path);
+      }
+      installed = ota::install(sources[i].host, sources[i].port, sources[i].path,
+                               sources[i].tls, hash);
+      if (!installed && i + 1 < sourceCount) {
+        Serial.println("[OTA] source failed; moving to the next one");
+      }
+    }
+  }
+  if (installed) {
     // Flush before the restart so the last line - the one a debugging human needs - is
     // not still in the UART FIFO when the chip resets.
     Serial.flush();

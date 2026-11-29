@@ -72,8 +72,8 @@
       "topic": "btwh/{device_id}/ota",
       "direction": "consumer -> bridge",
       "payload": "text",
-      "grammar": "http://host[:port]/path [sha256=<64 hex>] | install",
-      "purpose": "Firmware update URL, or the literal 'install' to flash the URL last seen on update/url. A trailing sha256=<64 hex> makes the bridge verify the image as it streams and refuse to mark the slot bootable on a mismatch; without it the image is whatever the URL served, and the log says so"
+      "grammar": "http://host[:port]/path [http://host[:port]/path ...] [sha256=<64 hex>] | install",
+      "purpose": "Fetch and flash a firmware image. Several URLs are tried in order, which is what keeps a device updatable when the release host is slow or blocked and a mirror is closer: the digest applies to all of them, so a wrong mirror is refused rather than installed. Without a digest the image is whatever the URL served, and the log says so"
     },
     "update_manifest_latest": {
       "topic": "btwh/{device_id}/update/latest",

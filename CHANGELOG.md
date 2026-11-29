@@ -9,6 +9,39 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 _Nothing yet._
 
+## [1.3.0] - 2026-11-29
+
+### Added
+
+- **Several mirrors in one update command.** Up to three URLs, tried in order:
+
+  ```
+  btwh/<id>/ota → http://homeassistant.local:8123/local/app.bin \
+                  http://bucket.oss-cn-hangzhou.aliyuncs.com/btwh/app.bin \
+                  https://github.com/netsafe-cn/btwh-bridge/releases/download/v1.3.0/app.bin \
+                  sha256=<64 hex>
+  ```
+
+  The digest applies to all of them, so trying a candidate costs nothing: a wrong mirror is
+  refused rather than installed, and the next one is attempted. Order is the caller's statement of
+  preference, and the release host goes last because it is always right but not always reachable
+  from here.
+
+  This is how the comparable projects do it: Tasmota's device fetches from a plain-HTTP host
+  (`ota.tasmota.com`) with `OtaUrl` settable anywhere, while GitHub remains only the source of
+  truth. A single hard-coded release URL assumes both that the host is reachable and that it is
+  fast; neither is true from this network.
+
+- Up to three sources is a deliberate ceiling: the command has to arrive in one MQTT message.
+  A fourth is refused rather than dropped, because a silently dropped mirror looks like one that
+  was tried.
+
+### Changed
+
+- `parseOtaCommand` takes an array of `OtaSource` (host, port, path, scheme) instead of one, and
+  the caller walks them. Each source keeps its own scheme, so `https` and `http` may be mixed -
+  which matters while the TLS path is still refused (see 1.2.2).
+
 ## [1.2.2] - 2026-11-29
 
 ### Fixed
