@@ -47,6 +47,7 @@ void Config::load() {
   copyTo(mqttPass, sizeof(mqttPass), pw.c_str());
   telnet = prefs().getBool("telnet", false);
   copyTo(otaHost, sizeof(otaHost), prefs().getString("otahost", "").c_str());
+  copyTo(lastFail, sizeof(lastFail), prefs().getString("lastfail", "").c_str());
 }
 
 void Config::save() const {
@@ -60,6 +61,7 @@ void Config::save() const {
   // worse than one that cannot be set.
   prefs().putBool("telnet", telnet);
   prefs().putString("otahost", otaHost);
+  prefs().putString("lastfail", lastFail);
 }
 
 void Config::saveNetwork() const {
@@ -83,6 +85,7 @@ void Config::wipe() {
   mqttUser[0] = 0;
   mqttPass[0] = 0;
   otaHost[0] = 0;
+  lastFail[0] = 0;
   telnet = false;
 }
 

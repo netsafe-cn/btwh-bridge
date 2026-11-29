@@ -1095,6 +1095,13 @@ void setup() {
     Serial.println("       connect to the BTWH-Bridge-XXXX network and follow the page");
     net::startPortal(onProvisioned, nullptr);
   } else if (gCfg.pinValid()) {
+    // The reason the previous session failed, if it did. Persisted, so it survives the reboot the
+    // self-heal performs - otherwise the one piece of evidence worth having is destroyed by the
+    // recovery attempt itself.
+    if (gCfg.lastFail[0]) {
+      Serial.printf("\n[BOOT] previous failure: %s (before this boot)\n", gCfg.lastFail);
+      logging::write(logging::Level::Info, "BOOT", "previous failure: %s", gCfg.lastFail);
+    }
     Serial.printf("\n[BOOT] stored code %s, reconnecting automatically (type a new one if it fails)\n",
                   maskedPin());
     app::start(false);
