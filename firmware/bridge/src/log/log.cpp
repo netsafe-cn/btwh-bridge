@@ -80,7 +80,14 @@ void write(Level lv, const char* tag, const char* fmt, ...) {
   gLines++;
 
   // Serial keeps its own copy: the ring is for after the fact, Serial for whoever is watching.
-  Serial.write((const uint8_t*)line, (size_t)n);
+  //
+  // Guarded, because Serial.write() blocks when the TX buffer is full and this board normally runs
+  // on a wall charger with nobody reading. A blocking write here stops whichever task logged -
+  // measured 2026-11-29: the session task, so retries stopped, telnet stopped answering, and MQTT
+  // kept reporting a healthy device that was doing nothing. Dropping the line is the cheap failure;
+  // a half-written line would be worse, so it is all or nothing.
+  const int room = Serial.availableForWrite();
+  if (room >= (int)n) Serial.write((const uint8_t*)line, (size_t)n);
 }
 
 void mirror(const char* tag, const char* fmt, ...) {
