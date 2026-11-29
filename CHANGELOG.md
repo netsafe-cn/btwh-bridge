@@ -9,6 +9,38 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 _Nothing yet._
 
+## [1.4.0] - 2026-11-29
+
+### Added
+
+- **One self-heal reboot per boot, after three consecutive link-level failures.** Until now a
+  failing bridge repeated the identical attempt forever - same bond, same MAC, same request - so a
+  failure a fresh radio stack would have cleared looked exactly like one it would not. The reboot
+  drops local BLE state and keeps everything a human would have to restore: NVS, the bond, the
+  stored code.
+
+  Deliberately narrow:
+
+  - **Only for link-level failures** (`link_failed`, `no_response`). A rejected code is not fixed by
+    rebooting, and rebooting through it is a loop with extra steps.
+  - **Once per boot.** A device that reboots forever has replaced a silent failure with a loud one
+    and fixed neither.
+  - **Never clears the bond.** That was the first design and it is wrong: clearing it makes the
+    heater ask for the six-digit code, a physical secret nobody can supply from another city.
+    Destroying the only working credential to fix a possibly-transient fault is a bad trade.
+
+- **The last failure reason is persisted** (`lastfail` in NVS) and printed at the next boot. The
+  ring holds minutes; a failing device may have been failing for hours. The self-heal reboot would
+  otherwise destroy the one piece of evidence worth keeping.
+
+### Measured, to justify the shape
+
+- A plain power cut is survivable: the bridge re-authorised in 6 s and resumed A0 on its own.
+- The failure that needed a human was the board being **offline for 75 minutes**: the heater held a
+  stale session and ignored the login until it was power-cycled. That is the peer's behaviour and is
+  not fixable here - the ladder's job is to keep trying, not to give up.
+
+
 ## [1.3.3] - 2026-11-29
 
 ### Fixed

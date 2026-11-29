@@ -20,6 +20,11 @@ Config* gCfg = nullptr;
 Phase        gPhase      = kWaitCode;
 bool         gRunning    = false;
 bool         gBondStale  = false;
+// Consecutive link-level failures, and whether this boot has already used its one self-heal
+// reboot. Deliberately NOT reset by the quiet window: "3 failures in a row" has to mean three
+// since the last success, not three since the last silence.
+int          gConsecFails = 0;
+bool         gRebootSpent = false;
 bool         gRaw        = false;
 bool         gEncrypted  = false;
 auth::Result gLast       = auth::kOk;
@@ -63,6 +68,10 @@ bool          gHaveState = false;
 constexpr uint32_t kRetryAfterDropMs = 60UL * 1000;
 constexpr uint32_t kRetryAfterFailMs = 120UL * 1000;
 constexpr int      kQuietAfter       = 3;
+// Failures in a row before the one self-heal reboot. Same threshold as the quiet window on
+// purpose: by then it is clearly not a transient, and a reboot is cheaper than waiting 15 minutes
+// to find out.
+constexpr int      kSelfHealAfter    = 3;
 constexpr uint32_t kQuietMs          = 15UL * 60 * 1000;
 
 int      gFailures   = 0;      // consecutive failures, reset by a success or a human request
@@ -258,6 +267,32 @@ bool start(bool forceRebond) {
     // it made the "15 min quiet" branch schedule 2 minutes - the log said one thing and the
     // timer did another, which the board test caught at 22:53 on 2026-11-13.
     gFailures++;
+    gConsecFails++;
+
+    // Record why, before anything else can go wrong. It survives reboots, which is the only way
+    // to answer "what was failing" on a device that has been failing for hours.
+    snprintf(gCfg->lastFail, sizeof(gCfg->lastFail), "%s", auth::reasonText(gLast));
+    gCfg->save();
+
+    // Self-heal, once per boot, and only for failures a reboot can plausibly fix.
+    //
+    // The rule is: never destroy state that cannot be restored without a human. Clearing the BLE
+    // bond would do exactly that - the heater would then want the six-digit code, which is a
+    // physical secret - so this reboots instead: it drops the local BLE stack, keeps NVS, keeps
+    // the bond, and costs five seconds. One attempt per boot, because a device that reboots
+    // forever has replaced a silent failure with a loud one and fixed neither.
+    const bool linkLevel = (gLast == auth::kLinkLost || gLast == auth::kNoResponse);
+    if (linkLevel && gConsecFails >= kSelfHealAfter && !gRebootSpent) {
+      gRebootSpent = true;
+      Serial.printf("[SELFHEAL] %d consecutive link failures (%s): rebooting once\n",
+                    gConsecFails, auth::reasonText(gLast));
+      logging::mirror("SELFHEAL", "%d consecutive failures (%s), rebooting",
+                      gConsecFails, auth::reasonText(gLast));
+      Serial.flush();
+      delay(200);
+      ESP.restart();
+    }
+
     uint32_t delayMs;
     if (gFailures >= kQuietAfter) {
       Serial.printf("[RETRY] %d failures in a row: going quiet for 15 min, then starting over\n",
@@ -272,6 +307,11 @@ bool start(bool forceRebond) {
     }
     armRetry(delayMs);
   } else {
+    gConsecFails = 0;
+    if (gCfg->lastFail[0]) {
+      gCfg->lastFail[0] = 0;
+      gCfg->save();
+    }
     Serial.println("\n[result] + all three stages passed, listening for A0 (a frame every 4 s)");
     gFailures = 0;
     disarmRetry();

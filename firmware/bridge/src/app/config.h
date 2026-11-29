@@ -49,6 +49,10 @@ struct Config {
   // GitHub is not - needs a second entry. It is set from the serial console, which already means
   // physical access, so it does not widen what a network attacker can reach.
   char otaHost[40];
+  // Why the last session attempt failed, and how many in a row had failed when it did. Persisted
+  // because the first question after a reboot is "what was wrong before this", and the ring only
+  // holds the last minute of a device that may have been failing for hours.
+  char lastFail[24];
 
   // Reads NVS; fills in placeholders when a key is absent.
   void load();
