@@ -1023,6 +1023,12 @@ static void armWatchdog() {
 // ---------------------------------------------------------------- Arduino
 void setup() {
   Serial.begin(115200);
+  // Never block on the UART. This board normally runs on a wall charger with nobody reading, so
+  // the 128-byte TX buffer fills within a few hundred log lines; after that every Serial.write()
+  // waits for space that never comes and the calling task stops - in the measured case the session
+  // task, which meant no retries, no logs, and a device that looked alive over MQTT while doing
+  // nothing. A dropped log line is cheap; a blocked task is the failure this project keeps meeting.
+  Serial.setTxTimeoutMs(0);
   delay(1200);
   banner("Bosch heater ESP32 gateway - Waveshare ESP32-S3-DEV-KIT-N8R8");
   // The version comes from the one constant MQTT publishes, not from a second hand-typed
