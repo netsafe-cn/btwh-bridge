@@ -9,6 +9,21 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 _Nothing yet._
 
+## [1.3.2] - 2026-11-29
+
+### Fixed
+
+- **The version constant never changed.** 1.3.1's log work and the CHANGELOG section went in, the
+  bump did not - a branch switch took the working copy before the edit reached the commit. The
+  release job caught it and refused to publish: `FAIL: tag says 1.3.1, firmware says 1.2.2`. That
+  is the check doing exactly what it exists for; without it the tag would have carried images
+  claiming a version they do not have, and the first person to notice would be somebody flashing a
+  board.
+
+  The `v1.3.1` tag is removed rather than left in place. It was never attached to a device and its
+  release was refused, so nothing depended on it - and a tag that names a version its tree does not
+  contain is worse than no tag.
+
 ## [1.3.1] - 2026-11-29
 
 ### Fixed
