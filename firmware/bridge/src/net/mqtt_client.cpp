@@ -484,8 +484,9 @@ void handleManifestUrl(const wire::PublishInfo& in) {
   char     host[32];
   uint16_t port = 0;
   char     path[64];
-  if (text[0] && !rules::parseOtaUrl(text, host, sizeof(host), &port, path, sizeof(path))) {
-    Serial.println("[MQTT] update/url ignored (http://host[:port]/path only)");
+  if (text[0] && !rules::parseOtaUrl(text, host, sizeof(host), &port, path, sizeof(path),
+                                     nullptr)) {
+    Serial.println("[MQTT] update/url ignored (http(s)://host[:port]/path only)");
     return;
   }
   // An empty payload is a publish-clear (mqtt_watch publishes retained '' to reset);
