@@ -11,6 +11,10 @@ _Nothing yet._
 
 ## [1.0.3] - 2026-11-29
 
+**Built and tested, not deployed.** The device runs 1.0.2: this release changes no runtime
+behaviour and a flash would reset the stability run that started 2026-11-28 22:48. It ships with
+the next window that has another reason to touch the board.
+
 ### Changed
 
 - **The boot guard's decisions are a pure function now** (`net/guard_policy.h`), with a self-test
@@ -31,6 +35,8 @@ _Nothing yet._
 
 ## [1.0.2] - 2026-11-28
 
+**Deployed** over OTA to the test board on 2026-11-28, then cold-booted to the stability run.
+
 ### Fixed
 
 - **Opening the page to change one field no longer reconfigures another.** The Wi-Fi list never
@@ -42,6 +48,8 @@ _Nothing yet._
   for the same network - is right and was completely invisible.
 
 ## [1.0.1] - 2026-11-28
+
+**Deployed** over USB (the board was provisioning, so it had no network to update over).
 
 ### Fixed
 

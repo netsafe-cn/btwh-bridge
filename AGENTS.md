@@ -14,11 +14,30 @@ project look more polished, this paragraph is where you stop and ask.
 ## Build and flash
 
 ```bash
-python run_tests.py                                    # 237 offline tests, no hardware
+python firmware/bridge/tools/gateway_cli.py --doctor   # core + NimBLE are the pinned pair, or stop
+python run_tests.py                                    # 279 offline tests + C++ suites, no hardware
 python firmware/bridge/tools/gateway_cli.py --build    # compile only (~15 min cold)
 python firmware/bridge/tools/gateway_cli.py --flash    # compile, flash COM3, open console
 python firmware/bridge/tools/gateway_cli.py            # console only, no rebuild
 ```
+
+## Non-negotiables
+
+Five rules, each earned by a specific failure. They are not style preferences.
+
+1. **The full suite runs on every change.** `python run_tests.py`, all of it, before a commit is
+   allowed to exist - `.githooks/pre-commit` enforces it (`git config core.hooksPath .githooks`,
+   once per clone). Not "the relevant part": the contract tests are cheap and they are the ones
+   that notice when a change is fine locally and wrong in public.
+2. **`--doctor` before `--build`.** The toolchain config lives in a gitignored directory, so the
+   repository cannot pin it; only this command can. Skipping it once cost a published baseline
+   that had never been built against the core it claimed.
+3. **`main` takes pull requests only.** With green CI. Even solo.
+4. **No force-push, ever.** A failed push is a reconciliation problem; rewriting published history
+   to route around a flaky proxy trades the audit trail for an hour.
+5. **A release is the artifact attached to a tag**, built by `release-build.yml`, with
+   `toolchain.txt` beside it. Not a binary in somebody's `~/esp/build`. See
+   [`docs/RELEASING.md`](docs/RELEASING.md) for the version rules and the pre-tag checklist.
 
 - Toolchain: arduino-cli + arduino-esp32 **3.3.12** + NimBLE-Arduino **2.5.2**. Both pinned.
   The 2.x API changed the security callbacks, the notify shape and both timeout units, so code
