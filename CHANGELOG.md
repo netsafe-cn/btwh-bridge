@@ -9,6 +9,21 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 _Nothing yet._
 
+## [1.2.2] - 2026-11-29
+
+### Fixed
+
+- **An https update command no longer reaches the TLS client.** 1.2.0/1.2.1 panicked on the first
+  https command - `Guru Meditation Error: Core 1, Unhandled debug exception`, immediately after
+  `[MQTT] ota: https://github.com:443/...` - and restarted. The board recovered because the running
+  image was untouched, but a command that can put a device into a panic loop is not acceptable on
+  a device whose owner is away. https is now refused with a log line naming the reason; the
+  parser keeps the scheme so the refusal can be specific.
+
+  The TLS panic is an open P0 with a captured backtrace (`docs/OTA.md` §11). Remote updates stay
+  on the plain-HTTP mirror until it is understood: the allowlist entry is persisted in NVS, so a
+  server on the LAN is enough.
+
 ## [1.2.1] - 2026-11-29
 
 ### Fixed

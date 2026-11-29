@@ -338,6 +338,33 @@ A malformed digest is **refused**, not ignored: 63 characters, a stray non-hex b
 option name all fail closed. A verification step that silently does not apply is worse than none,
 because it looks like it happened.
 
+### HTTPS: not yet, and why (open P0)
+
+1.2.0 accepted `https://`; 1.2.1 made the command buffer big enough to carry it. The first real
+https command panicked the board:
+
+```
+[MQTT] ota: https://github.com:443/netsafe-cn/btwh-bridge/releases/download/v1.2.1/app.bin (with sha256)
+Guru Meditation Error: Core  1 panic'ed (Unhandled debug exception).
+Backtrace: 0x4037d3aa:0x3fcea2d0 0x40376506:0x3fcea310 ... 0x420364f4:0x3fcec140
+rst:0xc (RTC_SW_CPU_RST)
+```
+
+It restarts, the running image is untouched (the panic happens before anything is written), and the
+boot guard is not even involved. But a remote command that can put the device into a panic loop is
+not acceptable when nobody is at home to power-cycle it, so 1.2.2 refuses https with a log line
+and the parser keeps the scheme so the refusal can name the cause.
+
+What is known: the fault is inside the TLS client path, immediately after the command is accepted;
+free heap at the time was ~144 KB with a 102 KB largest block. What is not known: whether the
+handler passes a malformed client to `HTTPClient`, whether mbedTLS allocates a buffer larger than
+the largest free block, or whether the redirect path re-enters a client that is already closed.
+The next step is a bench session with `CONFIG_MBEDTLS_DEBUG` and a heap trace, not another blind
+attempt - every attempt costs a reboot on a device that is supposed to be running.
+
+Until then: remote update means a plain-HTTP mirror. The extra allowlist entry is persisted in
+NVS, so one `otahost <ip>` survives reboots and a server on the LAN is enough.
+
 ### Reaching the release without anybody present (1.2.0)
 
 The artifacts live on a host that serves nothing but https, and until 1.2.0 the flasher spoke only

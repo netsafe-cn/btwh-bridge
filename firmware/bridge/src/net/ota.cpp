@@ -70,6 +70,18 @@ bool install(const char* host, uint16_t port, const char* path, bool tls,
     return false;
   }
 
+  if (tls) {
+    // Measured on this board on 2026-11-29: accepting an https command panics immediately
+    // ("Guru Meditation Error: Core 1, Unhandled debug exception", backtrace through the TLS
+    // client) and the board restarts. It recovers - the running image is untouched - but a
+    // remote command must never be able to put a device into that loop, especially one whose
+    // owner is not at home. The parser stays https-aware so the log says exactly this, instead
+    // of "ignored".
+    Serial.println("[OTA] x https is disabled in this build: the TLS client panics on this core "
+                   "(docs/OTA.md \u00a711). Use the http mirror over the LAN.");
+    return false;
+  }
+
   char url[128];
   snprintf(url, sizeof(url), "%s://%s:%u%s", tls ? "https" : "http", host, (unsigned)port, path);
 
