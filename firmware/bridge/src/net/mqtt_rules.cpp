@@ -456,7 +456,8 @@ SelfTestResult runSelfTest(LogFn log, void* ctx) {
            "192.0.2.10", 80, "/firmware.bin");            // default port
   checkOta(t, "http://nas.local:8123/ota/v2.bin\n", true,
            "nas.local", 8123, "/ota/v2.bin");                // trailing newline trimmed
-  checkOta(t, "https://192.0.2.10/firmware.bin", false, "", 0, "");   // no TLS in the flasher
+  checkOta(t, "https://192.0.2.10/firmware.bin", true,
+           "192.0.2.10", 443, "/firmware.bin");           // https since 1.2.0, default port 443
   checkOta(t, "HTTP://192.0.2.10/firmware.bin", false, "", 0, "");    // case-sensitive scheme
   checkOta(t, "ftp://192.0.2.10/firmware.bin", false, "", 0, "");
   checkOta(t, "192.0.2.10:8000/firmware.bin", false, "", 0, "");      // no scheme
