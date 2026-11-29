@@ -46,15 +46,27 @@ stale object tree produces a mixed build that links and then misbehaves.
 | NimBLE-Arduino | **2.5.2** | 2.x changed the security callbacks, the notify shape and both timeout units |
 | FQBN | `esp32:esp32:esp32s3:FlashSize=16M,PartitionScheme=default_8MB,PSRAM=opi` | `FlashSize=16M` alone falls back to the 4 MB `default` scheme |
 
-**The toolchain config carries the data directory**, so it decides which core is installed and
-which one gets compiled against. `toolchain/arduino-cli.yaml` — the default that
-`gateway_cli.py` picks up — points at the 3.3.12 stack (`~/esp3`, NimBLE 2.5.2). It pointed at
-the retired 2.0.17 stack until 2026-11-29, which meant a plain `--build` failed on a tree that
-compiles fine, with errors about `esp_task_wdt_deinit` and `Preferences` that read like source
-problems.
+**Which core is installed is decided by an arduino-cli config, not by the repository.**
+`toolchain/` is gitignored (it holds a ~1 GB toolchain), so `gateway_cli.py` uses
+`toolchain/arduino-cli.yaml` **if that file exists on this machine**, and otherwise falls back to
+the `arduino-cli` on `PATH` with whatever data directory that one is configured for. Point
+`BTWH_CONFIG` at a different config to switch stacks.
 
-`toolchain/arduino-cli-2x.yaml` keeps the old paths for anyone comparing behaviour across the
-migration. Nothing in the build reads it, and the current tree does not compile against it.
+That indirection has a failure mode worth knowing: a machine can have two data directories, and
+the config silently decides which one compiles. On this development machine `arduino-cli.yaml`
+named the retired 2.0.17 stack until 2026-11-29, so a plain `--build` compiled a tree that
+requires 3.x against 2.0.17 and reported `esp_task_wdt_deinit` missing plus a Preferences version
+mismatch - errors that read like source problems and are not. The same file now names the 3.3.12
+stack.
+
+A second half of the same mismatch: `--libraries` follows `directories.user` in that config, not
+the scratch workspace. When they disagree, the build links the wrong NimBLE against the core and
+exits 5 without a message. `gateway_cli.py` now reads the user directory from the config it was
+handed.
+
+On a fresh machine, install the pinned versions into whatever data directory that arduino-cli
+uses (`arduino-cli core install esp32:esp32@3.3.12`, `arduino-cli lib install
+NimBLE-Arduino@2.5.2`) and ignore everything above.
 
 The build workspace defaults to `~/esp` (override with `BTWH_WORK`) and deliberately lives
 **outside** the repository: Windows `CreateProcess` has a path length limit and the toolchain
