@@ -160,7 +160,7 @@ bool doLogin() {
   logging::mirror("AUTH", "+ MAC reply received [4/5]");
 
   if (r07 == 0x3C || r07 == 0x5A) {
-    logging::mirror("AUTH", "x device asks to cool down (%02X)", (unsigned)cool);
+    logging::mirror("AUTH", "x device asks to cool down (%02X)", (unsigned)r07);
     Serial.printf("[AUTH] x device asks to cool down (%02X), retry in %s\n",
                   r07, r07 == 0x3C ? "30 s" : "90 s");
     gLast = auth::kCooldown;
