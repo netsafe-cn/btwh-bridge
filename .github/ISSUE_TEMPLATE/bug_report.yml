@@ -55,6 +55,20 @@ body:
       required: true
 
   - type: textarea
+    id: capture
+    attributes:
+      label: Raw frames (only for "connects but the values are wrong")
+      description: |
+        Three to five consecutive frames from `raw on`, as hex. This is the one thing that turns
+        "your device behaves differently" into a fix: the first nine plaintext bytes are
+        `7b 7b 21 00 …`, so one capture also shows whether the obfuscation key is the same.
+        See `docs/SUPPORTED.md`. Redact MAC addresses.
+      placeholder: 7b 7b 21 00 05 a0 01 ...
+      render: text
+    validations:
+      required: false
+
+  - type: textarea
     id: logs
     attributes:
       label: Logs

@@ -7,7 +7,8 @@
 > always-on ESP32 gateway, targeting **Home Assistant** as the primary integration.
 >
 > Verified on real hardware: **Bosch Therm 4800i**, whose BLE module advertises
-> itself as `BTWH-001-xxxx` (the identifier the code actually matches on).
+> itself as `BTWH-001-xxxx` (the identifier the code actually matches on). Other models
+> are untested - [`docs/SUPPORTED.md`](docs/SUPPORTED.md) says exactly what is assumed.
 >
 > Not affiliated with, authorised by, or endorsed by Robert Bosch GmbH or its
 > affiliates in any way.

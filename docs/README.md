@@ -8,7 +8,8 @@ which, so nobody has to infer it from filenames.
 | You are | Read |
 |---|---|
 | Installing and running the bridge | [`GETTING_STARTED.zh-CN.md`](GETTING_STARTED.zh-CN.md) |
-| Building or debugging the firmware | [`DEVELOPMENT.md`](DEVELOPMENT.md) |
+| Building or debugging the firmware | [`SUPPORTED.md`](SUPPORTED.md) | Which heaters were tested, which are assumptions, and what one capture from your device would answer | anyone with a different model |
+| [`DEVELOPMENT.md`](DEVELOPMENT.md) |
 | Reading or changing the code | [`ARCHITECTURE.md`](ARCHITECTURE.md) |
 
 ## Reference (authoritative - if code and doc disagree, the doc wins and the code is wrong)
