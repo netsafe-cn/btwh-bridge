@@ -338,66 +338,6 @@ A malformed digest is **refused**, not ignored: 63 characters, a stray non-hex b
 option name all fail closed. A verification step that silently does not apply is worse than none,
 because it looks like it happened.
 
-<<<<<<< Updated upstream
-=======
-### A mirror on the Home Assistant box (works when nobody is home)
-
-The flasher only speaks plain HTTP, so the one always-on machine on the LAN is the natural mirror.
-Measured 2026-11-29 on this installation: Home Assistant answered on **port 80**, not 8123, and
-served `/config/www` at `/local/`. Confirm both before writing the command - and use an address the
-bridge can actually resolve (an IP, or a name its DNS knows; mDNS names are not resolved by the
-flasher).
-
-```bash
-# once, on the machine that runs Home Assistant (Samba share "config" works too)
-mkdir -p /config/www/btwh
-cp app.bin /config/www/btwh/
-
-# once, on the bridge's console - persisted in NVS, survives reboots
-otahost <HA-host>
-```
-
-Then the update is one MQTT publish, from anywhere that can reach the broker:
-
-```
-btwh/<id>/ota →
-  https://github.com/<owner>/<repo>/releases/download/v1.3.0/app.bin
-  http://<HA-host>/local/btwh/app.bin
-  sha256=f1f992f2...
-```
-
-The first source is refused on this firmware (TLS disabled, see below) and the second installs it:
-measured, the board went from uptime 3203 to 27 with the version unchanged, which is what an
-in-place reinstall looks like.
-
-**Test the negative case too.** Move the file away and repeat: the install must fail and the uptime
-must keep climbing. Without that check, "it rebooted" is not evidence that the mirror was used -
-a reboot also happens for reasons nobody wants.
-
-### Several mirrors, tried in order (1.3.0)
-
-A single hard-coded release URL assumes two things that are not true from a home network in
-China: that the host is reachable, and that it is fast. The command now takes up to three URLs:
-
-```
-btwh/<id>/ota → http://homeassistant.local:8123/local/app.bin \
-                http://bucket.oss-cn-hangzhou.aliyuncs.com/btwh/app.bin \
-                https://github.com/<owner>/<repo>/releases/download/v1.3.0/app.bin \
-                sha256=<64 hex>
-```
-
-Tried left to right, stopping at the first that verifies. Order is the caller's preference; the
-release host conventionally goes last because it is always correct but not always reachable.
-
-Why trying several is safe: the digest applies to every source. A mirror serving a different image
-is refused by the hash, not trusted because it answered. Without that property, fallback would be
-a way to get the wrong firmware installed.
-
-This is the pattern the comparable projects use - Tasmota's device fetches from a plain-HTTP host
-(`ota.tasmota.com`) with `OtaUrl` pointing anywhere, while GitHub stays the source of truth. The
-release pipeline here already attaches checksums; mirrors only change where the bytes come from.
-
->>>>>>> Stashed changes
 ### HTTPS: not yet, and why (open P0)
 
 1.2.0 accepted `https://`; 1.2.1 made the command buffer big enough to carry it. The first real
