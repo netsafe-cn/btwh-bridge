@@ -116,6 +116,15 @@ uint32_t nextBackoffMs(uint32_t current);
 bool parseOtaUrl(const char* text, char* host, size_t hostCap, uint16_t* port,
                  char* path, size_t pathCap);
 
+// "<url>[ sha256=<64 hex>]" - the update command as it arrives on the ota topic.
+//
+// The hash is optional so an older publisher keeps working, but there is no third form: a
+// malformed hash is refused rather than ignored, because a hash that silently does not apply is
+// worse than none - it looks like verification happened. hash receives lowercase hex, or an empty
+// string when the payload carried none.
+bool parseOtaCommand(const char* text, char* host, size_t hostCap, uint16_t* port,
+                     char* path, size_t pathCap, char* hash, size_t hashCap);
+
 // The manifest version from update/latest: one printable line. Whitespace and CRLF around
 // it are trimmed (a shell publisher echoes a newline), the inside must be printable ASCII
 // (Home Assistant compares versions as strings, so whatever survives is compared verbatim),

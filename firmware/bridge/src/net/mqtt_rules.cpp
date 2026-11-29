@@ -107,6 +107,52 @@ uint32_t nextBackoffMs(uint32_t current) {
 
 // ---------------------------------------------------------------- OTA URL
 
+namespace {
+
+int hexValue(char c) {
+  if (c >= '0' && c <= '9') return c - '0';
+  if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+  if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+  return -1;
+}
+
+}  // namespace
+
+bool parseOtaCommand(const char* text, char* host, size_t hostCap, uint16_t* port,
+                     char* path, size_t pathCap, char* hash, size_t hashCap) {
+  if (!host || !path || !hash || hashCap < 2) return false;
+  hash[0] = 0;                                    // "no hash given" until proven otherwise
+  if (!text) return false;
+
+  // The URL grammar allows no whitespace, so the first space is the separator and there is at
+  // most one option after it. Everything is copied into a bounded buffer first: a long paste is
+  // refused before any of it is inspected.
+  char buf[192];
+  const size_t n = strlen(text);
+  if (n == 0 || n >= sizeof(buf)) return false;
+  memcpy(buf, text, n + 1);
+
+  char* space = strchr(buf, ' ');
+  if (!space) {
+    return parseOtaUrl(buf, host, hostCap, port, path, pathCap);
+  }
+  *space = 0;
+  char* opts = space + 1;
+  while (*opts == ' ') opts++;
+  if (strncmp(opts, "sha256=", 7) != 0) return false;
+  const char* hex = opts + 7;
+  if (strlen(hex) != 64) return false;
+
+  for (int i = 0; i < 64; i++) {
+    const int v = hexValue(hex[i]);
+    if (v < 0) return false;
+    hash[i] = (char)("0123456789abcdef"[v]);      // normalise case: compare once, in one form
+  }
+  hash[64] = 0;
+
+  return parseOtaUrl(buf, host, hostCap, port, path, pathCap);
+}
+
 bool parseOtaUrl(const char* text, char* host, size_t hostCap, uint16_t* port,
                  char* path, size_t pathCap) {
   if (!text || !host || hostCap < 2 || !path || pathCap < 2) return false;
@@ -438,6 +484,58 @@ SelfTestResult runSelfTest(LogFn log, void* ctx) {
       t.failed++;
       line(t, "  x parseOtaUrl: undersized path buffer accepted");
     }
+  }
+
+  // ---- ota command: "<url>[ sha256=<64 hex>]"
+  {
+    const char* kUrl  = "http://192.0.2.10:8000/app.bin";
+    const char* kHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+    char host[32], path[64], hash[65];
+    uint16_t port = 0;
+
+    auto ok = [&](const char* text, const char* wantHost, uint16_t wantPort, const char* wantPath,
+                  const char* wantHash) {
+      t.total++;
+      hash[0] = 0;
+      const bool got = parseOtaCommand(text, host, sizeof(host), &port, path, sizeof(path),
+                                       hash, sizeof(hash));
+      if (!got || strcmp(host, wantHost) != 0 || port != wantPort
+          || strcmp(path, wantPath) != 0 || strcmp(hash, wantHash) != 0) {
+        t.failed++;
+        line(t, "  x parseOtaCommand(\"%s\"): ok=%d host=%s:%u%s hash=%s", text, got, host,
+             (unsigned)port, path, hash);
+      }
+    };
+    auto bad = [&](const char* what, const char* text) {
+      t.total++;
+      hash[0] = 0;
+      if (parseOtaCommand(text, host, sizeof(host), &port, path, sizeof(path), hash,
+                          sizeof(hash))) {
+        t.failed++;
+        line(t, "  x parseOtaCommand accepted %s", what);
+      }
+    };
+
+    char withHash[128];
+    snprintf(withHash, sizeof(withHash), "%s sha256=%s", kUrl, kHash);
+
+    // 1-2. The plain URL still works, and yields an empty hash rather than a stale one.
+    ok(kUrl, "192.0.2.10", 8000, "/app.bin", "");
+    ok("http://192.0.2.10/app.bin", "192.0.2.10", 80, "/app.bin", "");
+
+    // 3. The hash is captured, lowercased.
+    ok(withHash, "192.0.2.10", 8000, "/app.bin", kHash);
+
+    // 4. Upper case normalises - the same image must verify whoever wrote the manifest.
+    ok("http://192.0.2.10:8000/app.bin sha256=E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+       "192.0.2.10", 8000, "/app.bin", kHash);
+
+    // 5-8. A hash that is not a hash is refused, never ignored: an applied-when-it-fits rule
+    // would let a truncated paste look like verification.
+    bad("a 63-character hash", "http://192.0.2.10:8000/app.bin sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b85");
+    bad("a 65-character hash", "http://192.0.2.10:8000/app.bin sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b8555");
+    bad("a non-hex character", "http://192.0.2.10:8000/app.bin sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b85z");
+    bad("an unknown option", "http://192.0.2.10:8000/app.bin md5=e3b0c44298fc1c14");
   }
 
   // ---- manifest version (update/latest): trim a shell echo, refuse the rest

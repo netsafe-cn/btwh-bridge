@@ -412,6 +412,8 @@ void handleOta(const wire::PublishInfo& in) {
   char     host[32];
   uint16_t port = 0;
   char     path[64];
+  char     hash[65];
+  hash[0] = 0;
   if (strcmp(text, "install") == 0) {
     if (!gManifestUrl[0]) {
       Serial.println("[MQTT] ota install refused: no manifest URL seen on update/url");
@@ -424,18 +426,21 @@ void handleOta(const wire::PublishInfo& in) {
       Serial.println("[MQTT] x cached manifest URL no longer parses; firmware unchanged");
       return;
     }
-  } else if (!rules::parseOtaUrl(text, host, sizeof(host), &port, path, sizeof(path))) {
-    Serial.printf("[MQTT] ota ignored: [%s] (http://host[:port]/path or 'install' only)\n", text);
+  } else if (!rules::parseOtaCommand(text, host, sizeof(host), &port, path, sizeof(path),
+                                     hash, sizeof(hash))) {
+    Serial.printf("[MQTT] ota ignored: [%s] (http://host[:port]/path [sha256=<64 hex>], "
+                  "or 'install')\n", text);
     return;
   } else {
-    Serial.printf("[MQTT] ota: %s:%u%s\n", host, (unsigned)port, path);
+    Serial.printf("[MQTT] ota: %s:%u%s%s\n", host, (unsigned)port, path,
+                  hash[0] ? " (with sha256)" : " (no sha256)");
   }
 
   // install() blocks for the length of the download (budgeted inside); the MQTT session
   // is idle-but-open during that and the broker may drop it - that is fine, because the
   // only two exits are "validated, reboot now" and "failed, the session recovers on the
   // next poll like any drop".
-  if (ota::install(host, port, path)) {
+  if (ota::install(host, port, path, hash)) {
     // Flush before the restart so the last line - the one a debugging human needs - is
     // not still in the UART FIFO when the chip resets.
     Serial.flush();

@@ -72,8 +72,8 @@
       "topic": "btwh/{device_id}/ota",
       "direction": "consumer -> bridge",
       "payload": "text",
-      "grammar": "http://host[:port]/path | install",
-      "purpose": "Firmware update URL, or the literal 'install' to flash the URL last seen on update/url. The bridge downloads the image over HTTP, flashes the inactive slot, validates, and reboots into it; on any failure the running firmware is untouched. http only (https has no TLS stack in the flasher path); port defaults to 80; a bare host without a path is refused. Delivery must be live - a retained URL would reflash the board on every reconnect, which is a boot loop that overwrites the firmware each time."
+      "grammar": "http://host[:port]/path [sha256=<64 hex>] | install",
+      "purpose": "Firmware update URL, or the literal 'install' to flash the URL last seen on update/url. A trailing sha256=<64 hex> makes the bridge verify the image as it streams and refuse to mark the slot bootable on a mismatch; without it the image is whatever the URL served, and the log says so"
     },
     "update_manifest_latest": {
       "topic": "btwh/{device_id}/update/latest",

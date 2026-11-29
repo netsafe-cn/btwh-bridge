@@ -319,6 +319,25 @@ This is the shipped behaviour, not a design. Everything below came out of an end
 1.41 MB served over the LAN, fetched, written, validated, and the board switched slots twice in
 one evening.
 
+### What it verifies about the image (1.1.0)
+
+The allowlist answers *where* an image may come from. It does not answer *which* image arrived -
+a release host can serve the wrong file, and the URL itself arrives over a broker whose only
+credential is a password. So the command takes an optional digest:
+
+```
+btwh/<id>/ota  →  http://host:8000/app.bin sha256=3f9a…   (64 hex characters)
+```
+
+The image is hashed as it streams in; a mismatch calls `Update.abort()` before the slot is marked
+bootable, so the running firmware stays in charge and the next boot goes to the partition that is
+known to work. Without a digest the install proceeds and the log says `installing without a content
+hash` - a deliberate allowance for older publishers, not a quiet default.
+
+A malformed digest is **refused**, not ignored: 63 characters, a stray non-hex byte or a different
+option name all fail closed. A verification step that silently does not apply is worse than none,
+because it looks like it happened.
+
 ### Where it will download from
 
 Four release hosts are compiled in. Anything else is refused **before a socket is opened**:
