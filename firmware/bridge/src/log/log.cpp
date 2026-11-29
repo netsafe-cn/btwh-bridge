@@ -1,12 +1,11 @@
-#include "net/logring.h"
+#include "log/log.h"
 
 #include <Arduino.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
-namespace net {
-namespace logring {
+namespace log {
 namespace {
 
 // 4 KB: about 60 lines of the widths this firmware prints, and small enough that losing it to a
@@ -84,6 +83,15 @@ void write(Level lv, const char* tag, const char* fmt, ...) {
   Serial.write((const uint8_t*)line, (size_t)n);
 }
 
+void mirror(const char* tag, const char* fmt, ...) {
+  char body[160];
+  va_list ap;
+  va_start(ap, fmt);
+  vsnprintf(body, sizeof(body), fmt, ap);
+  va_end(ap);
+  write(Level::Info, tag, "%s", body);
+}
+
 size_t dump(char* out, size_t cap) {
   if (cap == 0) return 0;
   const size_t n = (gUsed < cap - 1) ? gUsed : cap - 1;
@@ -109,5 +117,5 @@ uint32_t sequence() { return gSeq; }
 size_t   used()     { return gUsed; }
 uint32_t lineCount() { return gLines; }
 
-}  // namespace logring
-}  // namespace net
+}  // namespace log
+

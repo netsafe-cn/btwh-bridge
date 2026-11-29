@@ -134,9 +134,10 @@ state, so the same code path can be inspected over serial before a broker exists
 | Directory | May include | Must not know |
 |---|---|---|
 | `src/proto/` | `<stdint.h> <stddef.h> <string.h>` | Arduino, NimBLE, MQTT |
-| `src/ble/` | NimBLE, `proto/` | pairing semantics, MQTT |
+| `src/ble/` | NimBLE, `proto/`, `log/` | pairing semantics, MQTT |
 | `src/auth/` | `proto/` reply codes + a send/wait/log callback | NimBLE types, Arduino, `Serial` |
-| `src/app/` | ble, auth, proto, NVS | MQTT topics |
+| `src/log/` | nothing of ours | anything but itself - it is a leaf |
+| `src/app/` | ble, auth, proto, NVS, `log/` | MQTT topics |
 | `src/net/` | app state, generated contract (`mqtt_contract.h`) | frame bytes, NimBLE |
 
 `src/net/` is the mirror image of `src/proto/`: it may not include Arduino or NimBLE either, so

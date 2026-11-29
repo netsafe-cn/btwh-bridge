@@ -1,5 +1,7 @@
 #include "ble/link.h"
 
+#include "log/log.h"
+
 #include <Arduino.h>
 #include <NimBLEDevice.h>
 
@@ -36,7 +38,7 @@ void onFrameSink(void* /*ctx*/, const uint8_t* frame, size_t len) { emitFrame(fr
 void onNotify(NimBLERemoteCharacteristic* /*ch*/, uint8_t* data, uint32_t len, bool /*isNotify*/) {
   if (len == 0 || len > 64) return;
   if (proto::streamPush(&gRx, data, len, onFrameSink, nullptr) < 0) {
-    Serial.println("[RX ] buffer overflow, clearing to resync");
+    log::mirror("RX", "buffer overflow, clearing to resync");
   }
 }
 
@@ -50,17 +52,18 @@ void onNotify(NimBLERemoteCharacteristic* /*ch*/, uint8_t* data, uint32_t len, b
 // answering 00 - which reads like a wrong code.
 class Security : public NimBLEClientCallbacks {
   void onPassKeyEntry(NimBLEConnInfo& connInfo) override {
-    Serial.printf("[SMP] device asks for the PIN -> injecting %06u\n", (unsigned)gPasskey);
+    log::mirror("SMP", "device asks for the PIN -> injecting %06u", (unsigned)gPasskey);
     NimBLEDevice::injectPassKey(connInfo, gPasskey);
   }
   void onConfirmPasskey(NimBLEConnInfo& connInfo, uint32_t pin) override {
-    Serial.printf("[SMP] numeric comparison PIN=%06u -> accepting\n", (unsigned)pin);
+    log::mirror("SMP", "numeric comparison PIN=%06u -> accepting", (unsigned)pin);
     NimBLEDevice::injectConfirmPasskey(connInfo, true);
   }
   void onAuthenticationComplete(NimBLEConnInfo& connInfo) override {
     gEncrypted = connInfo.isEncrypted();
     gBonded    = connInfo.isBonded();
-    Serial.printf("[SMP] authentication complete: %s%s\n",
+    log::mirror("SMP", "authentication complete");
+  Serial.printf("[SMP] authentication complete: %s%s\n",
                   gEncrypted ? "link encrypted" : "not encrypted / failed",
                   gBonded ? ", bonded" : "");
     if (gHooks.onSecurity) gHooks.onSecurity(gHooks.ctx, gEncrypted, gBonded);
@@ -126,44 +129,46 @@ bool connect(const char* heaterMac, uint8_t timeoutSec) {
   // is tiny and this removes any question about who destroys it.
   gClient->setClientCallbacks(new Security());
 
-  Serial.printf("[CONN] connecting to %s ...\n", heaterMac);
+  log::mirror("CONN", "connecting to %s ...", heaterMac);
   if (!gClient->connect(addr)) {
-    Serial.println("[CONN] x cannot connect (distance / panel asleep / phone app busy)");
+    log::mirror("CONN", "x cannot connect (distance / panel asleep / phone app busy)");
     return false;
   }
-  Serial.println("[CONN] + link established [1/5]");
+  log::mirror("CONN", "+ link established [1/5]");
 
   // The device may ask for encryption itself; trigger once so SMP definitely runs. This is
   // still a client method in 2.x - startSecurity() is the server-side equivalent, and switching
   // to it here would compile and then never pair.
+  log::mirror("SMP", "starting pairing [2/5]");
   Serial.printf("[SMP ] starting pairing (IOCap=KeyboardOnly, PIN=%06u)... [2/5]\n",
                 (unsigned)gPasskey);
   bool sec = gClient->secureConnection();
+  log::mirror("SMP", "secureConnection done");
   Serial.printf("[SMP ] secureConnection() = %s, encrypted=%s\n",
                 sec ? "true" : "false", gEncrypted ? "true" : "false");
 
   NimBLERemoteService* svc = gClient->getService(kSvcUuid);
   if (!svc) {
-    Serial.println("[CONN] x service not found (common when pairing did not take)");
+    log::mirror("CONN", "x service not found (common when pairing did not take)");
     return false;
   }
   gFifo = svc->getCharacteristic(kFifoUuid);
   NimBLERemoteCharacteristic* cred = svc->getCharacteristic(kCredUuid);
   if (!gFifo || !cred) {
-    Serial.println("[CONN] x FIFO/CREDITS characteristics missing");
+    log::mirror("CONN", "x FIFO/CREDITS characteristics missing");
     return false;
   }
   // Same order as the app: FIFO -> 200 ms -> CREDITS, then sleep(1000)
   if (!gFifo->subscribe(true, onNotify)) {
-    Serial.println("[CONN] x FIFO subscribe failed");
+    log::mirror("CONN", "x FIFO subscribe failed");
     return false;
   }
   delay(200);
   if (!cred->subscribe(true, onNotify)) {
-    Serial.println("[CONN] x CREDITS subscribe failed");
+    log::mirror("CONN", "x CREDITS subscribe failed");
     return false;
   }
-  Serial.println("[CONN] + subscribed to FIFO + CREDITS [3/5]");
+  log::mirror("CONN", "+ subscribed to FIFO + CREDITS [3/5]");
   delay(1000);
   return true;
 }
@@ -172,11 +177,11 @@ bool send(uint8_t recv, uint8_t cmd, const uint8_t* data, size_t dlen) {
   if (!gClient || !gClient->isConnected()) {
     // The heater drops an unauthorised link after ~10 s. Saying so beats "FIFO not ready",
     // which reads like a local bug when the peer is the one that hung up.
-    Serial.println("[CONN] link is down (the heater disconnected us)");
+    log::mirror("CONN", "link is down (the heater disconnected us)");
     return false;
   }
   if (!gFifo) {
-    Serial.println("[TX ] FIFO not ready (not subscribed)");
+    log::mirror("TX", "FIFO not ready (not subscribed)");
     return false;
   }
   uint8_t frame[160];
@@ -184,7 +189,7 @@ bool send(uint8_t recv, uint8_t cmd, const uint8_t* data, size_t dlen) {
   uint8_t wire[256];
   size_t wlen = proto::stuffFrame(frame, flen, wire);
 
-  Serial.printf("[TX ] mid=%d cmd=%02X : ", (uint8_t)(gMid - 1), cmd);
+  log::mirror("TX", "mid=%d cmd=%02X : ", (uint8_t)(gMid - 1), cmd);
   for (size_t i = 0; i < flen; i++) Serial.printf("%02x ", frame[i]);
   Serial.println();
 
@@ -194,7 +199,7 @@ bool send(uint8_t recv, uint8_t cmd, const uint8_t* data, size_t dlen) {
     memcpy(chunk, wire + off, n);
     proto::xorBuf(chunk, n);
     if (!gFifo->writeValue(chunk, n, true)) {
-      Serial.println("[TX ] write failed");
+      log::mirror("TX", "write failed");
       return false;
     }
     delay(20);
@@ -210,7 +215,7 @@ int scan(ScanEntry* out, int maxEntries, uint8_t seconds) {
   // 2.x: getResults() takes milliseconds and blocks; the old start(seconds, false) is gone.
   // getDevice() now returns a pointer into the results rather than a copy.
   NimBLEScanResults r = s->getResults((uint32_t)seconds * 1000u, false);
-  Serial.printf("[SCAN] found %d devices:\n", r.getCount());
+  log::mirror("SCAN", "found %d devices:", r.getCount());
 
   int n = 0;
   for (int i = 0; i < r.getCount() && n < maxEntries; i++) {
@@ -251,9 +256,9 @@ int scanHeaters(ScanEntry* out, int maxEntries, uint8_t seconds) {
     out[j + 1] = key;
   }
 
-  Serial.printf("[SCAN] %d heater(s) in range (BTWH-*)\n", n);
+  log::mirror("SCAN", "%d heater(s) in range (BTWH-*)", n);
   for (int i = 0; i < n; i++) {
-    Serial.printf("[SCAN]   %d. %s  %s  RSSI %d\n", i + 1, out[i].name, out[i].addr, out[i].rssi);
+    log::mirror("SCAN", "%d. %s  %s  RSSI %d", i + 1, out[i].name, out[i].addr, out[i].rssi);
   }
   return n;
 }
