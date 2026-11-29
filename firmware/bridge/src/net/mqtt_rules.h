@@ -123,8 +123,30 @@ bool parseOtaUrl(const char* text, char* host, size_t hostCap, uint16_t* port,
 // malformed hash is refused rather than ignored, because a hash that silently does not apply is
 // worse than none - it looks like verification happened. hash receives lowercase hex, or an empty
 // string when the payload carried none.
-bool parseOtaCommand(const char* text, char* host, size_t hostCap, uint16_t* port,
-                     char* path, size_t pathCap, char* hash, size_t hashCap, bool* tls);
+// One place an image can be fetched from.
+struct OtaSource {
+  char     host[48];
+  char     path[96];
+  uint16_t port;
+  bool     tls;
+};
+
+// kMaxOtaSources: how many mirrors one command may name. The image is 1.4 MB and the payload
+// has to stay small enough to arrive in a single MQTT message, so three is the useful ceiling:
+// a LAN mirror, a domestic object store, and the release host as a last resort.
+constexpr size_t kMaxOtaSources = 3;
+
+// "<url> [<url>...] [sha256=<64 hex>]" - the update command as it arrives on the ota topic.
+//
+// Several URLs, tried in order, is what makes a device on a slow or censored link updatable: the
+// digest applies to all of them, so a wrong mirror is refused rather than installed and trying
+// the next candidate costs nothing. Order is the caller's statement of preference, and the last
+// entry is conventionally the release host that is always right but not always reachable.
+//
+// A malformed hash is refused rather than ignored - a hash that silently does not apply is worse
+// than none, because it looks like verification happened.
+bool parseOtaCommand(const char* text, OtaSource* out, size_t maxOut, size_t* count,
+                     char* hash, size_t hashCap);
 
 // The manifest version from update/latest: one printable line. Whitespace and CRLF around
 // it are trimmed (a shell publisher echoes a newline), the inside must be printable ASCII
