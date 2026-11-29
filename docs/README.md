@@ -21,6 +21,7 @@ which, so nobody has to infer it from filenames.
 | [`OTA.md`](OTA.md) | Update path, release-host allowlist, `otahost`, the boot guard, flash layout, release pipeline. §11 is what ships today, measured | anyone releasing firmware |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | Layer boundaries and why they exist, ADRs, plus a dated log of what changed and what proved it | anyone touching the source |
 | [`DEVELOPMENT.md`](DEVELOPMENT.md) | Toolchain versions, build/flash commands, the serial reset trap, what command verifies what | anyone with a fresh machine |
+| [`RELEASING.md`](RELEASING.md) | Version rules, what "done" means, the pre-tag checklist, commit and branch discipline | anyone cutting a release |
 
 ## Records (dated, not maintained)
 

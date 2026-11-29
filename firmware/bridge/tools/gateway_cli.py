@@ -190,6 +190,11 @@ def sync_sketch():
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(f, target)
     print("  synced %d source files to %s" % (sum(1 for _ in SRC.rglob("*") if _.is_file()), dst))
+    # Name the toolchain in the build log. A log that does not say which core produced the image
+    # cannot be used to argue about what the image does - and the one time this mattered, the
+    # answer was "the retired 2.x stack", which nobody would have guessed from the output.
+    core, nimble = installed()
+    print("  toolchain: esp32 %s, NimBLE %s" % (core or "?", nimble or "?"))
 
 
 def _cmd(*args):
@@ -286,6 +291,68 @@ def serial_session(port, baud):
     return 0
 
 
+EXPECTED_CORE = "3.3.12"
+EXPECTED_NIMBLE = "2.5.2"
+
+
+def _cli_run(*args):
+    """Run arduino-cli with this file's config and return stdout, or "" on failure."""
+    cmd = [str(CLI)]
+    if CONFIG.exists():
+        cmd += ["--config-file", str(CONFIG)]
+    try:
+        out = subprocess.run(cmd + list(args), capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return out.stdout or ""
+
+
+def installed() -> tuple:
+    """(core version, NimBLE version) as arduino-cli itself reports them."""
+    core = nimble = ""
+    for line in _cli_run("core", "list").splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[0] == "esp32:esp32":
+            core = parts[1]
+    for line in _cli_run("lib", "list").splitlines():
+        if line.strip().startswith("NimBLE-Arduino"):
+            parts = line.split()
+            if len(parts) >= 2:
+                nimble = parts[1]
+    return core, nimble
+
+
+def doctor() -> int:
+    """Say what would compile this tree, and refuse to pretend when it is the wrong core.
+
+    Written after a baseline release went out while the default config still named the retired
+    2.0.17 stack: CI was green because CI installs its own core, and the only thing that would
+    have caught it was asking this machine what it had. Costs a second; the compile it replaces
+    costs fifteen minutes and fails with errors that look like source problems.
+    """
+    core, nimble = installed()
+    bad = []
+    print("  arduino-cli : %s" % CLI)
+    print("  config      : %s" % (CONFIG if CONFIG.exists() else "(none - arduino-cli defaults)"))
+    print("  libraries   : %s" % LIBS)
+    print("  FQBN        : %s" % ("%s:FlashSize=%dM,PartitionScheme=%s,PSRAM=%s"
+                                  % (BASE_FQBN, DEFAULT_FLASH_MB, SCHEME, "opi")))
+    for label, got, want in (("core", core, EXPECTED_CORE), ("NimBLE", nimble, EXPECTED_NIMBLE)):
+        if got == want:
+            print("  %-11s : %s  ok" % (label, got))
+        else:
+            print("  %-11s : %s  EXPECTED %s" % (label, got or "(not installed)", want))
+            bad.append("%s %s != %s" % (label, got or "missing", want))
+    if bad:
+        print("")
+        print("  the tree does not compile against this toolchain.")
+        print("  install the pinned pair, or point BTWH_CONFIG at a config that has them:")
+        print("    arduino-cli core install esp32:esp32@%s" % EXPECTED_CORE)
+        print("    arduino-cli lib install NimBLE-Arduino@%s" % EXPECTED_NIMBLE)
+        return 1
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port")
@@ -297,9 +364,13 @@ def main():
     ap.add_argument("--no-monitor", action="store_true")
     ap.add_argument("--flash-size", choices=("auto", "8", "16"), default="auto",
                     help="flash size of the board; auto asks the chip on --flash, else 16")
+    ap.add_argument("--doctor", action="store_true",
+                    help="check the toolchain (core + NimBLE versions) and exit")
     ap.add_argument("--psram", choices=("opi", "none", "quad"), default="opi",
                     help="PSRAM mode; opi is the verified default, none for boards without it")
     a = ap.parse_args()
+    if a.doctor:
+        return doctor()
     port = a.port or find_port()
 
     flash_mb = DEFAULT_FLASH_MB

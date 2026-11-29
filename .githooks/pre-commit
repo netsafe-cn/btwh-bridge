@@ -1,0 +1,10 @@
+#!/bin/sh
+# Full suite on every change, not just before releases.
+#
+# A few seconds here, or a broken contract discovered on somebody's heater later. The suite also
+# runs in CI on every push - this exists so a red suite never even reaches a branch, which is the
+# difference between "we test" and "we test before we claim".
+#
+# Enable once per clone:  git config core.hooksPath .githooks
+set -e
+python run_tests.py

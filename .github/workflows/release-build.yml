@@ -1,0 +1,97 @@
+name: release build
+
+# A tag is a claim that this exact source produces that exact image. Until now that claim was
+# checked on whichever machine happened to run the build, and one baseline release went out while
+# the default toolchain config still named the retired 2.0.17 stack: CI was green because CI
+# installs its own core, and nothing recorded which core produced the artifact.
+#
+# This job is the counter-claim: the image attached to the release is built from the tag, by a
+# pinned toolchain, and the artifact carries the version list that produced it.
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to build (defaults to the checked-out ref)"
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: arduino/setup-arduino-cli@v2
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.arduino15
+            ~/Arduino/libraries
+          key: arduino-${{ runner.os }}-esp32-3.3.12-nimble-2.5.2-v1
+          restore-keys: arduino-${{ runner.os }}-esp32-3.3.12-
+
+      - name: install the pinned core and library
+        run: |
+          arduino-cli config init --overwrite
+          arduino-cli config add board_manager.additional_urls \
+            https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@3.3.12
+          arduino-cli lib install "NimBLE-Arduino@2.5.2"
+
+      - name: the toolchain this release was built with
+        run: python3 firmware/bridge/tools/gateway_cli.py --doctor | tee toolchain.txt
+
+      - name: build
+        run: python3 firmware/bridge/tools/gateway_cli.py --build --no-monitor
+
+      - name: the banner matches the tag, and the image still fits its slot
+        run: python3 firmware/bridge/tools/check_image.py
+
+      - name: collect the three images and the manifest
+        run: |
+          mkdir -p dist
+          # bootloader and partition table too: this is an IDF 5.x image, whose bootloader is not
+          # compatible with the 4.4 one an older board carries, so a USB flash needs all three.
+          cp ~/esp/build/arduino_sketch.ino.bootloader.bin dist/bootloader.bin
+          cp ~/esp/build/arduino_sketch.ino.partitions.bin dist/partitions.bin
+          cp ~/esp/build/arduino_sketch.ino.bin dist/app.bin
+          cp toolchain.txt dist/
+          ( cd dist && sha256sum bootloader.bin partitions.bin app.bin > SHA256SUMS )
+          {
+            echo "tag: ${GITHUB_REF_NAME}"
+            echo "commit: ${GITHUB_SHA}"
+            echo "built: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            cat dist/SHA256SUMS
+          } > dist/MANIFEST.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ github.ref_name }}
+          path: dist/
+
+      # The point of the job: the files that a board would fetch are attached to the tag itself,
+      # not to somebody's home directory.
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/app.bin
+            dist/bootloader.bin
+            dist/partitions.bin
+            dist/SHA256SUMS
+            dist/MANIFEST.txt
+            dist/toolchain.txt
+          generate_release_notes: false
+          body: |
+            Built from the tag by `release-build.yml`.
+
+            The `toolchain.txt` beside the images names the core and library versions that
+            produced them; `MANIFEST.txt` records the commit and the SHA-256 of each image.
