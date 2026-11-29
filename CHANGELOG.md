@@ -15,6 +15,10 @@ _Nothing yet._
 behaviour and a flash would reset the stability run that started 2026-11-28 22:48. It ships with
 the next window that has another reason to touch the board.
 
+Tagged before `release-build.yml` existed, so this tag carries no attached artifacts. It stays as
+published - tags are not rewritten - and the first release with images, checksums and
+`toolchain.txt` beside it will be the next one.
+
 ### Changed
 
 - **The boot guard's decisions are a pure function now** (`net/guard_policy.h`), with a self-test

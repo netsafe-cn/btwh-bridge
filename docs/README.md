@@ -29,6 +29,7 @@ which, so nobody has to infer it from filenames.
 |---|---|
 | [`MIGRATION_CORE3.md`](MIGRATION_CORE3.md) | Written during the arduino-esp32 2.0.17 → 3.3.12 migration. Useful as a map of what the 2.x API changed; not a description of the current tree |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) history table | One row per change of substance, each naming the evidence that justified it |
+| [`../MEMORY.md`](../MEMORY.md) | Measured hardware facts and traps ("this bit us"), kept as an index rather than prose. Superseded items get marked, not silently deleted |
 | [`../CHANGELOG.md`](../CHANGELOG.md) | Releases, Keep a Changelog format. The only place a version number is explained |
 
 Diagrams live in [`diagrams/`](diagrams/) (SVG, light and dark, referenced from the README) and

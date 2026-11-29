@@ -462,8 +462,14 @@ By participating you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).
 This project is BLE interoperability research on **hardware the author owns**, aimed at
 letting people automate their own appliances.
 
-- The repository **contains no** vendor APK, firmware, decompiled output, or extracted keys,
-  and does not accept such contributions
+- The repository **contains no** vendor APK, firmware or decompiled output, and does not accept
+  such contributions
+- It **does** contain values recovered from the vendor app - a nine-byte frame obfuscation key,
+  command identifiers and fault-code strings - because a client cannot be written without them
+  (see [`docs/BLE_PROTOCOL.md`](docs/BLE_PROTOCOL.md) §3). Those values are published here for
+  interoperability and repair; **redistributing them is a different question from the MIT
+  licence**, which covers only the code written in this repository. If that is a problem in your
+  jurisdiction, use the code without the tables
 - It circumvents no payment, licensing, or security mechanism; pairing still requires
   physical access to the panel and a code valid on that day
 - `Bosch` and related marks belong to their owners and are used only to describe

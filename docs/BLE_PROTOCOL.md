@@ -72,6 +72,10 @@ Inside the data area (`sender` through `chk`), every `0x7B` or `0x7D` is followe
 ## 3. Encryption
 
 - XOR key: `1ag3.-fs7` (9 ASCII bytes)
+
+  Recovered from the vendor app; it is reproduced here so a replacement client can be written at
+  all. It is not a claim of any right to redistribute it - see the compliance section in the
+  [README](../README.md#compliance--disclaimer).
 - **Each notify fragment (≤ 20 bytes) restarts from `KEY[0]`** — the XOR is per fragment,
   not continuous across the frame
 
