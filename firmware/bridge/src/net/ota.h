@@ -40,7 +40,8 @@ const char* extraHost();
 // expectedSha256: 64 lowercase hex characters, or null/"" to install without content
 // verification. When given, the image is hashed as it streams in and a mismatch aborts before
 // Update.end() marks the slot bootable - so a wrong image costs a download, not a dead bridge.
-bool install(const char* host, uint16_t port, const char* path, const char* expectedSha256);
+bool install(const char* host, uint16_t port, const char* path, bool tls,
+             const char* expectedSha256);
 
 // Rollback is compiled into this build (CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y in the 3.3.12
 // sdkconfig). A freshly written image boots once in PENDING_VERIFY and is thrown away at the

@@ -338,6 +338,24 @@ A malformed digest is **refused**, not ignored: 63 characters, a stray non-hex b
 option name all fail closed. A verification step that silently does not apply is worse than none,
 because it looks like it happened.
 
+### Reaching the release without anybody present (1.2.0)
+
+The artifacts live on a host that serves nothing but https, and until 1.2.0 the flasher spoke only
+plain http - so a release could be built and published and still be unreachable from the device,
+which is not a theoretical problem when the owner leaves the house for a week.
+
+The command now takes `https://` and the flasher uses a TLS client, following the redirect GitHub
+answers with a signed asset URL. Certificate validation is deliberately skipped: nobody is
+available to refresh a pinned root when it expires, and the digest in the same command is what
+makes the image trustworthy. TLS here is reachability; the hash is authenticity.
+
+```
+btwh/<id>/ota → https://github.com/<owner>/<repo>/releases/download/v1.2.0/app.bin sha256=<64 hex>
+```
+
+That one line is the whole remote-update story: a tag builds the release, and the device fetches
+it from anywhere on the internet with no LAN mirror, no serial console and no laptop in the house.
+
 ### Where it will download from
 
 Four release hosts are compiled in. Anything else is refused **before a socket is opened**:

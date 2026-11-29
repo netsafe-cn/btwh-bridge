@@ -10,6 +10,7 @@
 #include <esp_ota_ops.h>
 #include <esp_task_wdt.h>
 #include <WiFi.h>
+#include <WiFiClientSecure.h>
 #include <ctype.h>
 #include <string.h>
 
@@ -61,7 +62,8 @@ static bool allowedHost(const char* host) {
   return false;
 }
 
-bool install(const char* host, uint16_t port, const char* path, const char* expectedSha256) {
+bool install(const char* host, uint16_t port, const char* path, bool tls,
+             const char* expectedSha256) {
   if (!host || !host[0] || !path || !path[0]) return false;
   if (!allowedHost(host)) {
     Serial.printf("[OTA] x refused host '%s': not a release host\n", host);
@@ -69,13 +71,26 @@ bool install(const char* host, uint16_t port, const char* path, const char* expe
   }
 
   char url[128];
-  snprintf(url, sizeof(url), "http://%s:%u%s", host, (unsigned)port, path);
+  snprintf(url, sizeof(url), "%s://%s:%u%s", tls ? "https" : "http", host, (unsigned)port, path);
 
   HTTPClient http;
+  WiFiClientSecure secure;
+  // Certificate validation is deliberately not attempted (setInsecure) and the reason is not
+  // convenience: this device has no owner present to refresh a pinned root when it expires, and
+  // what actually makes the image trustworthy is the SHA-256 checked below. TLS here buys
+  // reachability - the release lives on a host that serves nothing but https - not authenticity.
+  if (tls) {
+    secure.setInsecure();
+    secure.setHandshakeTimeout(30);
+  }
   // 15 s connect/headers: the URL came over MQTT, so a reachable server is the common
   // case and an unreachable one should fail fast enough to stay inside one backoff slot.
   http.setTimeout(15000);
-  if (!http.begin(url)) {
+  // GitHub answers a release asset with a redirect to a signed URL on another host; without
+  // this the flasher sees a 302 and refuses it as "not 200".
+  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  const bool begun = tls ? http.begin(secure, host, port, path) : http.begin(url);
+  if (!begun) {
     Serial.printf("[OTA] x refused URL locally: %s\n", url);
     return false;
   }
