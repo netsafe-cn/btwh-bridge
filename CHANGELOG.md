@@ -9,6 +9,24 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 _Nothing yet._
 
+## [1.3.3] - 2026-11-29
+
+### Fixed
+
+- **The UART could stop the whole bridge.** `Serial.write()` blocks when the TX buffer is full, and
+  this board normally runs on a wall charger with nobody reading. Once 1.3.1 routed the connection
+  logs through the ring - which writes both sinks - the buffer filled a couple of minutes after
+  boot, and the task that was logging stopped mid-write. Measured: the ring's last entry at 137 s,
+  uptime 1493 s, no retries, no telnet "client attached", while MQTT kept answering. A device that
+  looks alive and does nothing.
+
+  The log writer now asks `Serial.availableForWrite()` first and drops the line, whole, when it
+  does not fit: an all-or-nothing drop, because a half-written line is worse than a missing one.
+  (`setTxTimeoutMs` would have been the tidier API; this core does not have it.)
+
+  The ring already writes to memory before Serial, so the history survives either way - the task
+  that died was the one that would have served it.
+
 ## [1.3.2] - 2026-11-29
 
 ### Fixed
