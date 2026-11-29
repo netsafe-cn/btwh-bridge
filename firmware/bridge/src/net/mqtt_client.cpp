@@ -402,10 +402,18 @@ void handleCommand(const wire::PublishInfo& in) {
 }
 
 void handleOta(const wire::PublishInfo& in) {
-  char text[128];
-  const size_t n = in.payloadLen < sizeof(text) - 1 ? in.payloadLen : sizeof(text) - 1;
-  memcpy(text, in.payload, n);
-  text[n] = 0;
+  // Big enough for the longest command the grammar allows: an https release URL plus
+  // " sha256=<64 hex>" is 145 characters. This was 128 until 1.2.1, which silently truncated a
+  // GitHub release URL and then failed to parse it - an update that looked published and was
+  // ignored. Truncating a command is never right; refusing it at least says so.
+  char text[192];
+  if (in.payloadLen >= sizeof(text)) {
+    Serial.printf("[MQTT] x ota payload too long (%u bytes, limit %u) - ignored\n",
+                  (unsigned)in.payloadLen, (unsigned)(sizeof(text) - 1));
+    return;
+  }
+  memcpy(text, in.payload, in.payloadLen);
+  text[in.payloadLen] = 0;
 
   // Home Assistant's update entity sends the payload_install word ("install"); the bench
   // tool sends a full URL. One topic, two verbs, one flasher.
