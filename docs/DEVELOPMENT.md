@@ -46,18 +46,15 @@ stale object tree produces a mixed build that links and then misbehaves.
 | NimBLE-Arduino | **2.5.2** | 2.x changed the security callbacks, the notify shape and both timeout units |
 | FQBN | `esp32:esp32:esp32s3:FlashSize=16M,PartitionScheme=default_8MB,PSRAM=opi` | `FlashSize=16M` alone falls back to the 4 MB `default` scheme |
 
-**Two toolchains, two configs.** `arduino-cli` keeps its installed cores in a data directory, and
-this machine has two: `~/esp` (the retired 2.0.17 stack) and `~/esp3` (3.3.12). `gateway_cli.py`
-uses whichever `arduino-cli.yaml` you point `BTWH_CONFIG` at, defaulting to the 2.0.17 one:
+**The toolchain config carries the data directory**, so it decides which core is installed and
+which one gets compiled against. `toolchain/arduino-cli.yaml` — the default that
+`gateway_cli.py` picks up — points at the 3.3.12 stack (`~/esp3`, NimBLE 2.5.2). It pointed at
+the retired 2.0.17 stack until 2026-11-29, which meant a plain `--build` failed on a tree that
+compiles fine, with errors about `esp_task_wdt_deinit` and `Preferences` that read like source
+problems.
 
-```bash
-BTWH_CONFIG=firmware/bridge/toolchain/arduino-cli-3x.yaml \
-  python firmware/bridge/tools/gateway_cli.py --build --clean
-```
-
-Getting this wrong is not loud: the build fails with errors about `esp_task_wdt_deinit` and
-`Preferences`, which look like source problems and are not. If the compiler version matters for a
-diagnosis, check it in the build output rather than assuming.
+`toolchain/arduino-cli-2x.yaml` keeps the old paths for anyone comparing behaviour across the
+migration. Nothing in the build reads it, and the current tree does not compile against it.
 
 The build workspace defaults to `~/esp` (override with `BTWH_WORK`) and deliberately lives
 **outside** the repository: Windows `CreateProcess` has a path length limit and the toolchain

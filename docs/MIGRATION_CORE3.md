@@ -38,7 +38,8 @@ EOL 之后不再有安全修复，而这是一台连 WiFi 的设备。
 python firmware/bridge/tools/gateway_cli.py --build
 
 # 3.3.12
-set BTWH_CONFIG=firmware/bridge/toolchain/arduino-cli-3x.yaml
+rem 2026-11-29 起不需要了：arduino-cli.yaml 默认就指向 3.3.12
+rem set BTWH_CONFIG=firmware/bridge/toolchain/arduino-cli.yaml
 set BTWH_WORK=C:\Users\LZY\esp3
 python firmware/bridge/tools/gateway_cli.py --build
 ```

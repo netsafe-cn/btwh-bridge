@@ -24,7 +24,30 @@ SRC = ROOT / "src"                       # the only copy of the sources
 SKETCH = WORK / "arduino_sketch"         # generated shell for arduino-cli
 SKETCH_NAME = SKETCH.name
 BUILD = WORK / "build"
-LIBS = WORK / "user" / "libraries"
+def _config_user_dir():
+    """The user directory as arduino-cli sees it, read from the config file.
+
+    Installed libraries live under `directories.user` in that config, and `--libraries` on the
+    command line overrides it with a second opinion. Harmless while the workspace and the
+    toolchain were the same directory; now that the config points at a different stack (~/esp3,
+    arduino-esp32 3.3.12 + NimBLE 2.5.2) than the scratch workspace (~/esp), a mismatch links
+    NimBLE 1.4.3 against a 3.x core and the build dies with exit 5 and no useful message.
+    """
+    try:
+        text = CONFIG.read_text(encoding="utf-8")
+    except OSError:
+        return None
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("user:"):
+            value = stripped.split(":", 1)[1].strip()
+            if value:
+                return pathlib.Path(value)
+    return None
+
+
+_USER_DIR = _config_user_dir()
+LIBS = (_USER_DIR / "libraries") if _USER_DIR else (WORK / "user" / "libraries")
 # The FQBN is composed, not hardcoded, because a fixed `FlashSize=16M` made every other board
 # fail at the flash step with an error the guide never explained. FlashSize now follows the chip
 # that is actually on the desk; the partition scheme does not.
