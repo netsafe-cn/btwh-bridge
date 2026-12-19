@@ -28,6 +28,7 @@ constexpr uint8_t kRecvLogin = 0xAB;
 constexpr uint8_t kCmdLogin = 0xA2;
 constexpr uint8_t kCmdState = 0xA0;
 constexpr uint8_t kCmdWriteParam = 0xD3;
+constexpr uint8_t kCmdBroadcastCfg = 0xA1;   // set broadcast interval [type, seconds]
 
 // A notify fragment carries at most 20 bytes at MTU 23, and each fragment restarts the XOR.
 constexpr size_t kChunk = 20;

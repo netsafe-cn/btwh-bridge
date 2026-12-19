@@ -45,6 +45,7 @@ volatile uint32_t gOutRejects = 0;
 volatile uint32_t gLastA0Ms = 0;
 
 uint32_t gSessionStart = 0;
+bool     gNudgedA1     = false;   // one A1 broadcast-interval nudge per session
 
 proto::A0State gLastState{};
 bool          gHaveState = false;
@@ -216,6 +217,7 @@ bool start(bool forceRebond) {
   gPhase        = kRunning;
   disarmRetry();          // we are about to try; a queued attempt would be a duplicate
   gSessionStart = millis();
+  gNudgedA1     = false;
   gReply07      = -1;
   gReply08      = -1;
   gA0Count      = 0;
@@ -342,6 +344,18 @@ void poll() {
     ble::disconnect();
     armRetry(kRetryAfterDropMs);
     return;
+  }
+
+  // Login accepted (A2/08 = 01) normally starts A0 within 4-8 s. If nothing has arrived after
+  // 12 s, ask directly once: A1 | type | seconds sets the broadcast interval and is a proven
+  // command. Measured 2026-12-17..19: link up, login accepted, commands written, and not one
+  // A0 frame for 38 h - a nudge is the only action short of a power cycle that could restart
+  // the push, and it costs one frame.
+  if (!gNudgedA1 && gA0Count == 0 && millis() - gSessionStart > 12000) {
+    gNudgedA1 = true;
+    const uint8_t a1[2] = {1, 4};            // type 1, every 4 s
+    const bool sent = ble::send(proto::kRecvLogin, proto::kCmdBroadcastCfg, a1, sizeof(a1));
+    logging::mirror("CMD", "A1 broadcast interval 4 s -> %s", sent ? "frame sent" : "send FAILED");
   }
 
   // 30 s without A0 means the login did not really take; warn without interrupting
