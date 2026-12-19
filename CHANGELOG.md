@@ -9,6 +9,21 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 _Nothing yet._
 
+## [1.4.2] - 2026-12-19
+
+### Added
+
+- **A log line for mid-session A0 silence.** On 2026-12-17 the heater stopped broadcasting A0
+  after 18 days of continuous data and the bridge logged nothing for 41 hours: the existing
+  "30 s connected with no A0" warning only fires while a session has never delivered a frame
+  (`gA0Count == 0`). The link stayed up, login replies still worked, the data just stopped -
+  HA turning the entities unavailable was the only witness, and the exact stop time had to be
+  reconstructed from its history.
+
+  Now: with link up and no A0 for 120 s, one WARN every 10 minutes: how long, and how many
+  frames had arrived earlier this session. Enough to say when, and still readable in a 4 KB
+  ring after a 41-hour silence.
+
 ## [1.4.1] - 2026-12-19
 
 ### Fixed
