@@ -48,6 +48,7 @@ void Config::load() {
   telnet = prefs().getBool("telnet", false);
   copyTo(otaHost, sizeof(otaHost), prefs().getString("otahost", "").c_str());
   copyTo(lastFail, sizeof(lastFail), prefs().getString("lastfail", "").c_str());
+  healDone = prefs().getBool("healdone", false);
 }
 
 void Config::save() const {
@@ -62,6 +63,7 @@ void Config::save() const {
   prefs().putBool("telnet", telnet);
   prefs().putString("otahost", otaHost);
   prefs().putString("lastfail", lastFail);
+  prefs().putBool("healdone", healDone);
 }
 
 void Config::saveNetwork() const {
@@ -86,6 +88,7 @@ void Config::wipe() {
   mqttPass[0] = 0;
   otaHost[0] = 0;
   lastFail[0] = 0;
+  healDone = false;
   telnet = false;
 }
 

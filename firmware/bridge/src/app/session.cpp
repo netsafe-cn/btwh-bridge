@@ -188,6 +188,10 @@ bool doLogin() {
   gLast = auth::classify(r07, r08);
   if (gLast == auth::kOk) {
     logging::mirror("AUTH", "+ authorised [5/5], waiting for A0 broadcasts...");
+    if (gCfg->healDone) {                 // the self-heal earned its keep; disarm it again
+      gCfg->healDone = false;
+      gCfg->save();
+    }
     return true;
   }
   Serial.printf("[AUTH] x authorisation failed: %s (A2/07=%02X A2/08=%02X)\n",
@@ -198,7 +202,10 @@ bool doLogin() {
 
 }  // namespace
 
-void begin(Config* cfg) { gCfg = cfg; }
+void begin(Config* cfg) {
+  gCfg = cfg;
+  gRebootSpent = (cfg && cfg->healDone);   // a spent self-heal stays spent across reboots
+}
 
 void noteCodeChanged() { gBondStale = true; }
 
@@ -286,6 +293,8 @@ bool start(bool forceRebond) {
     const bool linkLevel = (gLast == auth::kLinkLost || gLast == auth::kNoResponse);
     if (linkLevel && gConsecFails >= kSelfHealAfter && !gRebootSpent) {
       gRebootSpent = true;
+      gCfg->healDone = true;
+      gCfg->save();
       Serial.printf("[SELFHEAL] %d consecutive link failures (%s): rebooting once\n",
                     gConsecFails, auth::reasonText(gLast));
       logging::mirror("SELFHEAL", "%d consecutive failures (%s), rebooting",
