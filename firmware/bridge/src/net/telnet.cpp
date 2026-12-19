@@ -20,6 +20,8 @@ bool       gEnabled   = false;   // ship-closed; see config.h
 bool       gStarted   = false;
 uint32_t   gLastSeq   = 0;
 uint32_t   gLastPush  = 0;
+uint32_t   gSendSeq   = 0;
+size_t     gSendOff   = 0;
 char       gPeer[24]  = {0};
 char       gSendBuf[kSendBufSize];
 
@@ -28,6 +30,8 @@ void attach(WiFiClient c) {
   const String ip = c.remoteIP().toString();
   snprintf(gPeer, sizeof(gPeer), "%s", ip.c_str());
   gLastSeq  = 0;          // force the first dump on the next poll
+  gSendSeq  = 0;
+  gSendOff  = 0;
   gLastPush = 0;
   logging::write(logging::Level::Info, "TELNET", "client %s attached (read-only)", gPeer);
 }
@@ -73,12 +77,14 @@ void poll() {
   while (gClient.available()) gClient.read();
 
   const uint32_t seq = logging::sequence();
+  if (seq != gSendSeq) { gSendSeq = seq; gSendOff = 0; }   // new content: stream it from the top
   if (seq == gLastSeq) return;
   const uint32_t now = millis();
   if (gLastPush != 0 && (now - gLastPush) < kCoalesceMs) return;
 
   const size_t n = logging::dump(gSendBuf, sizeof(gSendBuf));
   if (n == 0) return;
+  if (gSendOff >= n) { gSendOff = 0; gLastSeq = seq; return; }   // ring shrank under us
 
   // availableForWrite() is the only honest answer about whether a write will block. On a slow
   // or stalled client it returns 0, and the right move is to skip this tick rather than stall
@@ -90,10 +96,16 @@ void poll() {
   int can = gClient.availableForWrite();
   if (can <= 0) can = 1460;
 
-  const size_t send = (n < (size_t)can) ? n : (size_t)can;
-  gClient.write((const uint8_t*)gSendBuf, send);
+  // A 4 KB ring is three keepsakes of 1460 bytes. Measured 2026-12-19: the old code kept
+  // gLastSeq until a single write covered the whole dump, so a dump bigger than one write was
+  // re-sent from byte 0 on every poll and the reader never saw anything but the oldest 1460
+  // bytes - telnet looked like it had gone silent while the ring was fine.
+  size_t send = n - gSendOff;
+  if (send > (size_t)can) send = (size_t)can;
+  gClient.write((const uint8_t*)gSendBuf + gSendOff, send);
+  gSendOff += send;
   gLastPush = now;
-  if (send == n) gLastSeq = seq;   // partial send: keep the old seq, resend the whole ring later
+  if (gSendOff >= n) { gSendOff = 0; gLastSeq = seq; }
 }
 
 bool active() { return gClient && gClient.connected(); }

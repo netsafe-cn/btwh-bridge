@@ -203,6 +203,16 @@ static void onFrame(void* /*ctx*/, const uint8_t* f, size_t n) {
     Serial.printf("[RX ] cmd=%02X mid=%d len=%d : ", cmd, mid, (int)plen);
     for (size_t i = 0; i < plen; i++) Serial.printf("%02x ", p[i]);
     Serial.println();
+    // Also into the ring: D3 replies, D8 answers and anything else the heater says back is the
+    // one piece of evidence a remote reader cannot otherwise get. Measured 2026-12-19: the
+    // serial line was the only place a reply would have appeared, and nobody is plugged in.
+    char hex[48];
+    int  hp = 0;
+    for (size_t i = 0; i < plen && i < 14 && hp < (int)sizeof(hex) - 4; i++) {
+      hp += snprintf(hex + hp, sizeof(hex) - (size_t)hp, "%02x", p[i]);
+    }
+    logging::write(logging::Level::Info, "RX", "cmd=%02X mid=%d len=%u %s",
+                   cmd, mid, (unsigned)plen, hex);
   }
 }
 

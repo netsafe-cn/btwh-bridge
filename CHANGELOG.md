@@ -9,6 +9,30 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 _Nothing yet._
 
+## [1.4.1] - 2026-12-19
+
+### Fixed
+
+- **telnet could never deliver more than 1460 bytes of the ring.** A dump bigger than one socket
+  write was re-sent from byte 0 on every poll, because `gLastSeq` only moved when a single write
+  covered the whole thing. Measured on the bridge: the reader kept seeing the oldest 1460 bytes
+  while the ring itself was fine - which is exactly how it looked like the log had stopped
+  writing. The stream now keeps its offset between writes.
+
+- **Replies other than A0 never reached the ring.** D3/D8 answers and anything else the heater
+  says went to Serial only (`onFrame`'s else branch). On a device on a charger that evidence was
+  unreachable; measured while chasing a silent heater: "did it answer the setpoint write?" could
+  not be answered without a laptop. Those lines now go to the ring too (`RX`).
+
+### Added
+
+- **One `A1` nudge when A0 does not start.** After a login the device should push A0 within 4-8 s.
+  If 12 s pass without a frame, the bridge sends `A1 | type 1 | 4 s` once per session - the
+  proven "set broadcast interval" command - and logs it. Measured 2026-12-17..19: link up,
+  `A2/07 = 01` and `A2/08 = 01`, a D3 write accepted, and not one A0 frame for 38 h while the
+  heater's panel was normal. Nothing short of a power cycle is known to restart that push; this
+  is the cheapest thing that could.
+
 ## [1.4.0] - 2026-11-29
 
 ### Added
