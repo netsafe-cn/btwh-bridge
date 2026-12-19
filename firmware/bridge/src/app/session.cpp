@@ -364,6 +364,20 @@ void poll() {
     lastWarn = millis();
     logging::mirror("WARN", "30 s connected with no A0: A2/08 likely failed, read a new code");
   }
+
+  // Mid-session silence. Measured 2026-12-17: after 18 days of continuous A0 the heater stopped
+  // broadcasting at 20:04 and the bridge said nothing for 41 hours - the warning above only
+  // speaks while a session has never delivered a frame (gA0Count == 0). The link stayed up, the
+  // login reply table still answered, and the data simply stopped; the only witness was HA
+  // turning the entities unavailable. Say it in the log: how long, and how many frames had
+  // arrived before. Once every 10 minutes so a 41-hour silence stays readable in a 4 KB ring.
+  static uint32_t lastSilenceWarn = 0;
+  if (gA0Count > 0 && gLastA0Ms != 0 && millis() - gLastA0Ms > 120000
+      && millis() - lastSilenceWarn > 600000) {
+    lastSilenceWarn = millis();
+    logging::mirror("WARN", "no A0 for %lu s with link up (%lu frames earlier this session)",
+                    (unsigned long)((millis() - gLastA0Ms) / 1000), (unsigned long)gA0Count);
+  }
 }
 
 void shutdown() {
