@@ -9,6 +9,24 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 _Nothing yet._
 
+## [1.4.4] - 2026-12-19
+
+### Fixed
+
+- **Restarts did not say goodbye to the heater.** `ESP.restart()` drops the BLE link at the radio
+  without an LL terminate. `cmd reboot` and `unpair` already called `app::shutdown()` for exactly
+  this reason - the comment in `session.h` says "a hard reset leaves the heater refusing us" -
+  but three restart paths did not: **the post-OTA reboot** (`net/mqtt_client.cpp`),
+  **the self-heal reboot** (`app/session.cpp`) and **both boot-guard restarts**
+  (`net/boot_guard.cpp`).
+
+  Measured 2026-12-19: after the OTA reboot at 13:38 the heater answered login (`A2/07`) with
+  silence for **23 minutes** - through further retries, the 1.4.3 self-heal reboot and another
+  OTA reboot - and recovered the moment the panel was touched at 14:01.
+
+  All three paths now call `app::shutdown()` (disconnect + 300 ms so the LL terminate can go out)
+  before resetting.
+
 ## [1.4.3] - 2026-12-19
 
 ### Fixed

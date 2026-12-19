@@ -299,6 +299,7 @@ bool start(bool forceRebond) {
                     gConsecFails, auth::reasonText(gLast));
       logging::mirror("SELFHEAL", "%d consecutive failures (%s), rebooting",
                       gConsecFails, auth::reasonText(gLast));
+      shutdown();               // clean LL disconnect before the reset; see session.h
       Serial.flush();
       delay(200);
       ESP.restart();
