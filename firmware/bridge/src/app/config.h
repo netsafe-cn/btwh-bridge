@@ -53,6 +53,10 @@ struct Config {
   // because the first question after a reboot is "what was wrong before this", and the ring only
   // holds the last minute of a device that may have been failing for hours.
   char lastFail[24];
+  // The one self-heal reboot has been spent; a successful session clears it. "Once per boot"
+  // was not a bound at all: the reboot starts a new boot, so a heater that refuses login had the
+  // bridge rebooting every ~4.5 minutes (measured 2026-12-19 13:38..13:46: 3 failures, reboot).
+  bool healDone;
 
   // Reads NVS; fills in placeholders when a key is absent.
   void load();

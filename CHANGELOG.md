@@ -9,6 +9,19 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 _Nothing yet._
 
+## [1.4.3] - 2026-12-19
+
+### Fixed
+
+- **The self-heal reboot was a loop, not a bound.** "Once per boot" is not once: the reboot
+  starts a new boot, `gFailures` counts from zero again, and three failures later it reboots -
+  every ~4.5 minutes. Measured 2026-12-19 13:38..13:46 after an OTA reboot left the heater
+  refusing login (`A2/07 no reply`): three failures, reboot, three failures, reboot.
+
+  A spent self-heal is now persisted (`healdone` in NVS) and cleared only by a session that
+  actually succeeds. So: at most one self-heal reboot per failed episode - if it did not help,
+  the ladder keeps retrying quietly instead of rebooting forever.
+
 ## [1.4.2] - 2026-12-19
 
 ### Added
