@@ -9,6 +9,19 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 _Nothing yet._
 
+## [1.4.5] - 2026-12-19
+
+### Changed
+
+- **The retry ladder backs off instead of knocking every 2 minutes.** After a failure the next
+  attempt is now +2 min, then +5 min, then +10 min, then 15 min of quiet (counter reset). The
+  heater refuses rapid reconnects ("the device cools down", BLE_PROTOCOL pitfalls) and on
+  2026-12-19 the refusal window lasted 23 minutes while the bridge - through the self-heal reboot
+  loop since fixed in 1.4.3 - was attempting a fresh BLE connection roughly every 1-2 minutes.
+  Whether knocking kept that window alive cannot be proven from one sample, so this is the cheap
+  side of the bet: 4 attempts over 17 minutes instead of 8 over the same stretch, no loss for a
+  genuine transient (the first retry is still 2 minutes).
+
 ## [1.4.4] - 2026-12-19
 
 ### Fixed

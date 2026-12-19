@@ -60,15 +60,23 @@ bool          gHaveState = false;
 //   kRetryAfterFailMs   After a failed authorisation there is nothing to gain from haste: the
 //                       heater's window is closed or the code is wrong. Two minutes keeps the
 //                       device self-healing without burning attempts.
-//   kQuietAfter         Three consecutive failures is no longer a transient; stop knocking.
+//   kRetryAfterFail2Ms  Five minutes after the second failure, ten (kRetryAfterFail3Ms) after
+//                       the third. Rapid reconnects get refused - "the device cools down", see
+//                       BLE_PROTOCOL pitfalls - so knocking harder is the one thing not to do:
+//                       the 2026-12-19 refusal lasted 23 minutes while the bridge was trying
+//                       about every 1-2 minutes (self-heal reboot loop, since fixed), and it
+//                       cannot be ruled out that the knocking kept that window alive.
+//   kQuietAfter         Four consecutive failures is no longer a transient; stop knocking.
 //   kQuietMs            Fifteen minutes of silence, then the ladder restarts. Measured
 //                       2026-11-08: ~4 minutes was enough after a 3-minute quiet period;
 //                       2026-11-13: 27 minutes of silence was enough after a hard reset. The
 //                       real minimum is unknown, so this errs on the long side - a bridge that
 //                       comes back after 15 minutes beats one that needs a human.
-constexpr uint32_t kRetryAfterDropMs = 60UL * 1000;
-constexpr uint32_t kRetryAfterFailMs = 120UL * 1000;
-constexpr int      kQuietAfter       = 3;
+constexpr uint32_t kRetryAfterDropMs  = 60UL * 1000;
+constexpr uint32_t kRetryAfterFailMs  = 120UL * 1000;
+constexpr uint32_t kRetryAfterFail2Ms = 5UL * 60 * 1000;
+constexpr uint32_t kRetryAfterFail3Ms = 10UL * 60 * 1000;
+constexpr int      kQuietAfter        = 4;
 // Failures in a row before the one self-heal reboot. Same threshold as the quiet window on
 // purpose: by then it is clearly not a transient, and a reboot is cheaper than waiting 15 minutes
 // to find out.
@@ -312,6 +320,14 @@ bool start(bool forceRebond) {
       logging::mirror("RETRY", "%d failures in a row: quiet for 15 min", gFailures);
       delayMs  = kQuietMs;
       gFailures = 0;              // the ladder restarts once the silence is over
+    } else if (gFailures == 2) {
+      Serial.println("[RETRY] attempt 2 failed; next try in 5 min");
+      logging::mirror("RETRY", "attempt 2 failed; next try in 5 min");
+      delayMs = kRetryAfterFail2Ms;
+    } else if (gFailures == 3) {
+      Serial.println("[RETRY] attempt 3 failed; next try in 10 min");
+      logging::mirror("RETRY", "attempt 3 failed; next try in 10 min");
+      delayMs = kRetryAfterFail3Ms;
     } else {
       Serial.printf("[RETRY] attempt %d failed; next try in 2 min\n", gFailures);
       logging::mirror("RETRY", "attempt %d failed; next try in 2 min", gFailures);
