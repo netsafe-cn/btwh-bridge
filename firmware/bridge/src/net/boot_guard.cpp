@@ -1,6 +1,7 @@
 #include "net/boot_guard.h"
 
 #include "net/guard_policy.h"
+#include "app/session.h"   // shutdown(): clean LL disconnect before a reset
 
 #include <Arduino.h>
 #include <Preferences.h>
@@ -115,6 +116,7 @@ void checkAtBoot() {
         gArmed    = false;
         gAttempts = 0;
         store();
+        app::shutdown();        // a hard reset leaves the heater refusing login
         Serial.flush();
         delay(80);
         esp_restart();
@@ -139,6 +141,7 @@ void poll(uint32_t nowMs) {
   if (!guard::shouldRestartOnTimeout(gArmed, gHealthy, nowMs - gBootMs)) return;
   Serial.printf("[BOOT] x ota guard: attempt %u/%u never reached the broker, restarting\n",
                 (unsigned)gAttempts, (unsigned)guard::kMaxAttempts);
+  app::shutdown();
   Serial.flush();
   delay(80);
   esp_restart();

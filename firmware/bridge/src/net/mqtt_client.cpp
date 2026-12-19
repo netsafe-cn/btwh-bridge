@@ -13,6 +13,7 @@
 #include "net/mqtt_rules.h"
 #include "net/mqtt_wire.h"
 #include "net/ota.h"
+#include "app/session.h"   // shutdown(): say goodbye to the heater before a restart
 #include "net/station.h"
 
 namespace net {
@@ -451,6 +452,12 @@ void handleOta(const wire::PublishInfo& in) {
   // only two exits are "validated, reboot now" and "failed, the session recovers on the
   // next poll like any drop".
   if (ota::install(host, port, path, tls, hash)) {
+    // Say goodbye to the heater before the CPU goes down. ESP.restart() drops the BLE link at the
+    // radio without an LL terminate; the heater keeps the stale session and then answers login
+    // (A2/07) with silence for ~23 minutes (measured 2026-12-19: OTA reboot at 13:38 -> A2/07 no
+    // reply, no self-recovery; the panel button at 14:01 restored it). `cmd reboot` already
+    // called this (main.cpp); the OTA path was the one that forgot.
+    app::shutdown();
     // Flush before the restart so the last line - the one a debugging human needs - is
     // not still in the UART FIFO when the chip resets.
     Serial.flush();
