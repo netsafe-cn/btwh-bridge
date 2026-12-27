@@ -251,12 +251,13 @@ class TestMqttContract(unittest.TestCase):
         for concept in ("missing", "offline", "fault"):
             self.assertIn(concept, joined)
 
-    def test_draft_contract_is_not_silently_released(self):
-        """status: draft means the bridge does not publish yet; flipping it is a decision."""
-        self.assertIn(self.doc.get("status"), ("draft", "stable"))
-        if self.doc["status"] == "stable":
-            self.assertEqual(self.doc["schema_version"], 1,
-                             "bump the version when the contract goes stable")
+    def test_contract_status_is_an_explicit_decision(self):
+        """draft means v1 is still open; released is the freeze and has to say so in its rules."""
+        self.assertIn(self.doc.get("status"), ("draft", "released"),
+                      "spec/mqtt.schema.json allows only these two states")
+        if self.doc["status"] == "released":
+            self.assertIn("frozen", self.doc.get("contract_rules", "").lower(),
+                          "released without the freeze rule is a draft with a better name")
 
 
 if __name__ == "__main__":

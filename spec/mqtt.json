@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "status": "draft",
+  "status": "released",
   "contract_version": 1,
-  "contract_rules": "Topics and state/attributes JSON keys are the contract surface. Adding a topic or a field is a minor bump (consumers ignore what they do not know); changing a key's meaning, removing one, or moving a topic is a major bump and requires the old and new form published in parallel for one major cycle. v1 freezes on the first public release; before that this file changes freely.",
+  "contract_rules": "Topics and state/attributes JSON keys are the contract surface. Adding a topic or a field is a minor bump (consumers ignore what they do not know); changing a key's meaning, removing one, or moving a topic is a major bump and requires the old and new form published in parallel for one major cycle. v1 is frozen (status 'released', 2026-12-27) after a one-week soak attached to a real heater: from here the file changes only through the bump rules above, never by a silent edit.",
   "note": "Contract between the bridge firmware and everything that consumes it (panel firmware, Home Assistant, Mi Home, Node-RED). Neither side imports the other's code; both are generated from or validated against this file.",
   "base_topic": "btwh",
   "device_id": "btwh_<last6>",

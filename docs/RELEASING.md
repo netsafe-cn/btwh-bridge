@@ -23,6 +23,10 @@ CI fails if the banner and the tag disagree.
 `CHANGELOG.md` follows [Keep a Changelog](https://keepachangelog.com/): entries are written for
 whoever runs the bridge, not transcribed from `git log`.
 
+The MQTT contract is frozen at v1 (`spec/mqtt.json` `status: released`, 2026-12-27), so the
+"breaking change" row above is no longer hypothetical: a breaking contract change moves
+`contract_version` and publishes both forms for one major cycle.
+
 **During a stability run, patches accumulate instead of shipping.** A patch that is worth a flash
 is worth resetting the soak clock for; one that is not worth the reset is not worth the flash.
 

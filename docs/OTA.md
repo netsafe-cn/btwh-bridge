@@ -237,7 +237,7 @@ session, not for a remote user. Every OTA after that is unaffected.
 
 That door is the whole cost of §7, and §1 moved the benefit: this is now an optimisation for
 a board at 42 %, not a fix for a full one. Do it when the board is already on the bench for
-something else; do not spend a dedicated session on it before v1 freezes.
+something else; now that v1 is frozen (2026-12-27) it is an optimisation, not a release gate.
 
 **PSRAM is no longer a phase-1 question.** It was measured on 2026-11-12: the module really
 does carry the 8 MB of an "R8" part, and `PSRAM=opi` brings the banner from `PSRAM=0 bytes`

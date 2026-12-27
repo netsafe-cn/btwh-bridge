@@ -28,7 +28,7 @@
       "minimum": 1
     },
     "status": {
-      "description": "'draft' until the first public release; 'released' freezes contract_version.",
+      "description": "'draft' until v1 freezes; 'released' freezes the v1 contract (2026-12-27) - afterwards only the bump rules in contract_rules apply.",
       "enum": ["draft", "released"]
     },
     "contract_version": {
