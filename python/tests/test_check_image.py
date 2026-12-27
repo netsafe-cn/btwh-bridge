@@ -48,6 +48,13 @@ class TestTagMatching(unittest.TestCase):
         self.assertIsNone(check_image.tag_version("refs/heads/main"))
         self.assertIsNone(check_image.tag_version(""))
 
+    def test_a_branch_name_that_starts_with_a_version_is_still_not_a_tag(self):
+        # CI ran the push event of docs/v1-freeze and read the last segment as tag `1-freeze`;
+        # the pull_request event (refs/pull/24/merge) passed, so the two runs disagreed.
+        self.assertIsNone(check_image.tag_version("refs/heads/docs/v1-freeze"))
+        self.assertIsNone(check_image.tag_version("refs/pull/24/merge"))
+        self.assertIsNone(check_image.tag_version("v1-freeze"), "a bare word with no dots is not a version")
+
     def test_the_build_suffix_is_allowed_under_a_line_tag(self):
         self.assertTrue(check_image.check_version("2.9.0-ota11", "2.9.0")[0])
 
