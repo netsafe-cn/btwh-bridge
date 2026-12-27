@@ -7,7 +7,17 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-_Nothing yet._
+### Changed
+
+- **The v1 MQTT contract is frozen** (`spec/mqtt.json` `status: released`, 2026-12-27) after the
+  one-week soak attached to a real heater closed on 2026-12-26. Nothing moved in the wire
+  format: the topics, keys and payloads published by 1.4.5 are the v1 contract. From here a new
+  topic or field is a minor change; a rename, moved topic or changed meaning is a major one that
+  publishes the old and new form in parallel for one major cycle. The freeze is declared now
+  because the evidence is in: 1.4.5 ran 7.8 days from 2026-12-19 16:57 without a reboot, three
+  transient drops (one Wi-Fi outage, two BLE drops) each returned on their own in about a
+  minute, and the heap floor did not move (140,264 B vs 140,148 B at the start).
+  `docs/reviews/2026-12-27.md` has the full record, including what the freeze does not claim.
 
 ## [1.4.5] - 2026-12-19
 

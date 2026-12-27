@@ -439,8 +439,9 @@ close other Bluetooth software or restart the Bluetooth service.
   about 3 minutes. Do not retry in a tight loop
 - The device may drop the link when idle (historically observed at ~45–50 s with the Python
   client; the ESP32 build has held a broker session through a 25-minute soak with zero
-  heartbeat drift and recovered a forced AP outage in 6 s — a week attached to a real heater
-  is the remaining gate)
+  heartbeat drift and recovered a forced AP outage in 6 s; firmware 1.4.5 then ran a week
+  attached to a real heater and 7.8 days without a reboot, with three transient drops each
+  self-healing in about a minute)
 - Windows caps MTU at 23, so long frames are split and reassembled
 - Bemfa is a third-party service with no availability guarantee (its Tmall Genie channel
   shut down at the end of 2024)

@@ -222,8 +222,13 @@ is versioned in `spec/mqtt.json` (`contract_version`):
   The bridge must publish old and new in parallel for one major cycle, and `CHANGELOG.md`
   names the release that drops the old form.
 
-**v1 freezes with the first public release.** Until then the file changes freely — that
-freedom is the point of not having users yet.
+**v1 is frozen** (`spec/mqtt.json` `status: released`, 2026-12-27). The gate was one week
+attached to a real heater: 1.4.5 was OTA'd at 2026-12-19 16:57 and was still running 7.8 days
+later on 12-27, past the 2026-12-26 16:57 mark, without a reboot - three sub-minute drops came
+back on their own and the heap floor did not move. From here the file changes only through the
+rules above: a new topic or field is a minor change, a rename, moved topic or changed meaning
+is a major one that publishes old and new in parallel for one major cycle. The record, with
+the evidence, is [`reviews/2026-12-27.md`](reviews/2026-12-27.md).
 
 ### Where the numbers come from
 
@@ -290,7 +295,10 @@ the Home Assistant update entity on, whose Install button then flashes the same 
 - **OTA has no rollback logic of its own.** `Update.end(true)` validates before the reboot,
   so a corrupt image never reaches the boot slot; the arduino-esp32 rollback-on-boot mechanism
   is not additionally configured yet.
-- **One week attached to a real heater is the remaining v1 gate.** The bench record so far:
-  a 25-minute soak with zero heartbeat drift (60 s ± 0.1 s), a forced AP outage detected in
-  83 s (keepalive semantics) and recovered in 6 s, and the backoff schedule (32 → 64 → 60 s
-  capped) matching the pinned sequence second for second.
+- **One week attached to a real heater closed the v1 gate on 2026-12-26.** Firmware 1.4.5 ran
+  from 2026-12-19 16:57 with no reboot (uptime 7.8 days at the 12-27 check) across three
+  transient drops - one Wi-Fi outage and two BLE drops - each back in about a minute without
+  restart or manual help, with the heap floor flat (140,264 B vs 140,148 B at the start).
+  Earlier bench record: a 25-minute soak with zero heartbeat drift (60 s ± 0.1 s), a forced AP
+  outage detected in 83 s (keepalive semantics) and recovered in 6 s, and the backoff schedule
+  (32 → 64 → 60 s capped) matching the pinned sequence second for second.
