@@ -47,14 +47,21 @@ def tag_version(ref):
     """Turn a release ref into the version it claims, or None when this is not a tag.
 
     Accepts `refs/tags/v2.9.0`, `refs/tags/2.9.0` and a bare `v2.9.0`, because the workflow and
-    a human at a shell pass different spellings of the same thing.
+    a human at a shell pass different spellings of the same thing. A fully-qualified ref that
+    is not under `refs/tags/` is never a tag: `refs/heads/docs/v1-freeze` used to read as tag
+    `1-freeze` because only the last path segment was tested, and a branch push then failed CI
+    on a version it never claimed.
     """
     if not ref:
         return None
-    name = ref.rstrip("/").rsplit("/", 1)[-1]
-    if not (ref.startswith("refs/tags/") or re.match(r"^v?\d", name)):
+    if ref.startswith("refs/tags/"):
+        name = ref.rsplit("/", 1)[-1]
+        return name[1:] if name[:1] in ("v", "V") else name
+    if "/" in ref:                  # refs/heads/..., refs/pull/... - a branch, not a tag
         return None
-    return name[1:] if name[:1] in ("v", "V") else name
+    if not re.match(r"^[vV]?\d+(\.\d+)+", ref):
+        return None
+    return ref[1:] if ref[:1] in ("v", "V") else ref
 
 
 def check_version(version, tag):
